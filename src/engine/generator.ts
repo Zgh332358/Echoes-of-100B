@@ -8,7 +8,7 @@ import {
   TalentInstance,
 } from '../types';
 import { ERA_BY_ID, ERAS, pickPolityForYear, REGION_BY_ID, REGIONS } from '../data/demography';
-import { generatePersonName } from '../data/names';
+import { ensureUniqueName, generatePersonName } from '../data/names';
 import { JOBS, LEGENDS, TALENT_BY_ID, TALENTS, WISHES } from '../data/content';
 import {
   ACADEMIC_AI_PEOPLE,
@@ -37,6 +37,7 @@ function getEligibleAiForPack(
   pack: PackDef,
   rarity: Rarity,
   ownedLegendIds: Set<string>,
+  ownedNames: Set<string>,
 ): AiLegendDef[] {
   // AI practitioners only exist in top 3 tiers (SR / SSR / UR); Academic only UR / SSR
   if (rarity === 'N' || rarity === 'R') return [];
@@ -44,7 +45,7 @@ function getEligibleAiForPack(
 
   return ALL_AI_PEOPLE.filter((p) => {
     if (p.rarity !== rarity) return false;
-    if (ownedLegendIds.has(p.id)) return false;
+    if (ownedLegendIds.has(p.id) || ownedNames.has(p.name.zh)) return false;
     if (pack.regionFilter && p.region !== pack.regionFilter) return false;
     if (pack.eraFilter && p.era !== pack.eraFilter) return false;
     if (pack.legendContinent && p.continent !== pack.legendContinent) return false;
@@ -511,7 +512,7 @@ export function openPackCards(
       }
     }
 
-    // Dedicated AI Practitioners / AI Academic Pack (100% real-human database, strictly unowned first)
+    // Dedicated AI Practitioners / AI Academic Pack (100% real-human database, ZERO duplicate names!)
     if (pack.aiPool) {
       const fullPool =
         pack.aiPool === 'cn'
@@ -524,39 +525,47 @@ export function openPackCards(
                 ? ACADEMIC_AI_PEOPLE.filter((p) => p.aiCountry === 'cn')
                 : ALL_AI_PEOPLE;
 
-      const unownedPool = fullPool.filter((p) => !ownedLegendIds.has(p.id));
-      const pool = unownedPool.length ? unownedPool : fullPool;
+      const isUnowned = (p: AiLegendDef) => !ownedLegendIds.has(p.id) && !ownedNames.has(p.name.zh);
+      let pool = fullPool.filter(isUnowned);
 
-      const isAcademicOnly = pack.aiPool === 'academic' || pack.aiPool === 'cn_academic';
-      const isGuarantee = i === pack.count - 1;
-      const roll = masterRng.next();
-      const targetRarity: Rarity = isAcademicOnly
-        ? roll < (isGuarantee ? 0.35 : 0.22)
-          ? 'UR'
-          : 'SSR'
-        : isGuarantee
-          ? roll < 0.22
-            ? 'UR'
-            : roll < 0.62
-              ? 'SSR'
-              : 'SR'
-          : roll < 0.12
-            ? 'UR'
-            : roll < 0.44
-              ? 'SSR'
-              : 'SR';
+      // If this sub-pool is 100% collected, cascade cleanly to other unowned real AI practitioners (never duplicate!)
+      if (pool.length === 0) {
+        pool = ALL_AI_PEOPLE.filter(isUnowned);
+      }
 
-      const tierPool = pool.filter((p) => p.rarity === targetRarity);
-      const picked = masterRng.pick(tierPool.length ? tierPool : pool);
-      const card = buildLegendCard(picked, randomSeed32(), pack.id);
-      ownedLegendIds.add(picked.id);
-      ownedNos.add(card.no);
-      ownedNames.add(card.nameZh);
-      results.push(card);
-      continue;
+      if (pool.length > 0) {
+        const isAcademicOnly = pack.aiPool === 'academic' || pack.aiPool === 'cn_academic';
+        const isGuarantee = i === pack.count - 1;
+        const roll = masterRng.next();
+        const targetRarity: Rarity = isAcademicOnly
+          ? roll < (isGuarantee ? 0.35 : 0.22)
+            ? 'UR'
+            : 'SSR'
+          : isGuarantee
+            ? roll < 0.22
+              ? 'UR'
+              : roll < 0.62
+                ? 'SSR'
+                : 'SR'
+            : roll < 0.12
+              ? 'UR'
+              : roll < 0.44
+                ? 'SSR'
+                : 'SR';
+
+        const tierPool = pool.filter((p) => p.rarity === targetRarity);
+        const picked = masterRng.pick(tierPool.length ? tierPool : pool);
+        const card = buildLegendCard(picked, randomSeed32(), pack.id);
+        ownedLegendIds.add(picked.id);
+        ownedNos.add(card.no);
+        ownedNames.add(card.nameZh);
+        results.push(card);
+        continue;
+      }
+      // If ALL 535 real AI practitioners are 100% owned, fall through to unique high-tier 100B human (never duplicate!)
     }
 
-    // Legends-only pack — blends Historical Legends (~55%) + eligible SSR/UR AI Pioneers (~45%), strictly unowned first!
+    // Legends-only pack — blends Historical Legends + SSR/UR AI Pioneers, strictly ZERO duplicate names!
     if (pack.legendsOnly) {
       const histBase = pack.legendContinent
         ? LEGENDS.filter((l) => l.continent === pack.legendContinent)
@@ -567,8 +576,9 @@ export function openPackCards(
           (!pack.legendContinent || p.continent === pack.legendContinent),
       );
 
-      const unownedHist = histBase.filter((l) => !ownedLegendIds.has(l.id));
-      const unownedAi = aiBase.filter((p) => !ownedLegendIds.has(p.id));
+      const isUnowned = (l: LegendDef) => !ownedLegendIds.has(l.id) && !ownedNames.has(l.name.zh);
+      const unownedHist = histBase.filter(isUnowned);
+      const unownedAi = aiBase.filter(isUnowned);
 
       const wantAi =
         unownedAi.length > 0 &&
@@ -578,29 +588,37 @@ export function openPackCards(
         ? unownedAi
         : unownedHist.length > 0
           ? unownedHist
-          : [...histBase, ...aiBase];
+          : [...LEGENDS, ...ALL_AI_PEOPLE].filter(isUnowned);
 
-      if (pack.id === 'golden_legends_1') {
-        const urPool = pool.filter((l) => l.rarity === 'UR');
-        if (urPool.length && masterRng.next() < 0.55) {
-          pool = urPool;
+      if (pool.length > 0) {
+        if (pack.id === 'golden_legends_1') {
+          const urPool = pool.filter((l) => l.rarity === 'UR');
+          if (urPool.length && masterRng.next() < 0.55) {
+            pool = urPool;
+          }
         }
+        const legend = masterRng.pick(pool);
+        const card = buildLegendCard(legend, randomSeed32(), pack.id);
+        ownedLegendIds.add(legend.id);
+        ownedNos.add(card.no);
+        ownedNames.add(card.nameZh);
+        results.push(card);
+        continue;
       }
-      const legend = masterRng.pick(pool);
-      const card = buildLegendCard(legend, randomSeed32(), pack.id);
-      ownedLegendIds.add(legend.id);
-      ownedNos.add(card.no);
-      ownedNames.add(card.nameZh);
-      results.push(card);
-      continue;
+      // If ALL curated characters are 100% owned, fall through to unique SSR/UR procedural human (never duplicate!)
     }
 
     // Standard / Regional / Era / Stat / Identity procedural draw — deeply integrates eligible SR/SSR/UR AI practitioners!
     const isGuaranteedSlot = i === pack.count - 1 && pack.guaranteedRarity;
-    const minRarity = minRarityOverride ?? (isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity);
+    const fallbackMinRarity: Rarity | undefined = pack.legendsOnly
+      ? 'SSR'
+      : pack.aiPool
+        ? 'SR'
+        : undefined;
+    const minRarity = minRarityOverride ?? (isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity) ?? fallbackMinRarity;
 
     let finalCard: CardRecord | null = null;
-    for (let attempt = 0; attempt < 16; attempt++) {
+    for (let attempt = 0; attempt < 40; attempt++) {
       let seed = randomSeed32();
       if (pack.specialPrompt === 'past_life' && customName && attempt === 0) {
         seed = hashString32(`past_life::${customName.trim().toLowerCase()}`);
@@ -614,6 +632,7 @@ export function openPackCards(
         const unrankedPool = UNRANKED_SPECIAL_PEOPLE.filter(
           (u) =>
             !ownedLegendIds.has(u.id) &&
+            !ownedNames.has(u.name.zh) &&
             (!pack.regionFilter || u.region === pack.regionFilter) &&
             (!pack.eraFilter || u.era === pack.eraFilter),
         );
@@ -638,7 +657,7 @@ export function openPackCards(
                 : ['SR', 'SSR', 'UR'];
           let btPool: AiLegendDef[] = [];
           for (const t of preferredTiers) {
-            const cands = getEligibleAiForPack(pack, t, ownedLegendIds);
+            const cands = getEligibleAiForPack(pack, t, ownedLegendIds, ownedNames);
             if (cands.length > 0) {
               btPool = cands;
               break;
@@ -661,7 +680,7 @@ export function openPackCards(
 
       // 1b. Deep 100B integration: mix eligible unowned AI practitioners into ANY matching pack on SR / SSR / UR!
       if (rarity === 'SR' || rarity === 'SSR' || rarity === 'UR') {
-        const aiCandidates = getEligibleAiForPack(pack, rarity, ownedLegendIds);
+        const aiCandidates = getEligibleAiForPack(pack, rarity, ownedLegendIds, ownedNames);
         const mixChance = getAiMixChance(pack, rarity);
         if (aiCandidates.length > 0 && cardRng.next() < mixChance) {
           // Prefer named public/academic pioneers slightly so memorable figures surface organically
@@ -688,6 +707,7 @@ export function openPackCards(
           (l) =>
             l.rarity === rarity &&
             !ownedLegendIds.has(l.id) &&
+            !ownedNames.has(l.name.zh) &&
             (!pack.regionFilter || l.region === pack.regionFilter) &&
             (!pack.eraFilter || l.era === pack.eraFilter),
         );
@@ -699,7 +719,7 @@ export function openPackCards(
         }
       }
 
-      const era = sampleEra(cardRng, pack.eraFilter);
+      const era = sampleEra(cardRng, pack.eraFilter ?? (pack.aiPool ? 'modern' : undefined));
       const region = sampleRegionForEra(cardRng, era, pack.regionFilter);
       const eraDef = ERA_BY_ID[era];
       const span = eraDef.noEnd - eraDef.noStart;
@@ -724,6 +744,12 @@ export function openPackCards(
       const dupName = !allowSameName && ownedNames.has(candidate.nameZh);
       if (!dupNo && !dupName) {
         break;
+      }
+      // On final attempt, guarantee uniqueness mathematically so a duplicate name can NEVER slip through
+      if (attempt === 39 && dupName) {
+        const uniq = ensureUniqueName({ zh: candidate.nameZh, en: candidate.nameEn }, region, cardRng, ownedNames);
+        candidate.nameZh = uniq.zh;
+        candidate.nameEn = uniq.en;
       }
     }
 

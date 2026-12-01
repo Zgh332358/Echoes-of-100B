@@ -98,7 +98,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 13,
+    version: 14,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -248,12 +248,40 @@ class GameStore {
           merged.pendingChests += 1;
         }
       }
+      // Migration v13 -> v14 + continuous hygiene: purge any existing duplicate nameZh cards from Collection!
+      if ((parsed.version || 1) < 14) {
+        merged.version = 14;
+      }
+      const favSet = new Set(merged.favorites);
+      const bestByName = new Map<string, CardRecord>();
+      const keepOrder: string[] = [];
+      const rankCard = (c: CardRecord) =>
+        (c.isCustom ? 10000 : 0) +
+        (c.isLegend ? 1000 : 0) +
+        rarityIndex(c.rarity) * 100 +
+        (favSet.has(c.id) ? 50 : 0);
+
       for (const c of merged.cards) {
         if (c.legendId === 'cn_ai_ailing') {
           c.nameZh = '滕爱龄';
           c.nameEn = 'Teng Ailing';
         }
+        const key = c.isCustom ? `__custom_${c.id}` : c.nameZh;
+        const prev = bestByName.get(key);
+        if (!prev) {
+          bestByName.set(key, c);
+          keepOrder.push(key);
+        } else if (rankCard(c) > rankCard(prev)) {
+          if (favSet.has(prev.id)) {
+            favSet.delete(prev.id);
+            favSet.add(c.id);
+          }
+          bestByName.set(key, c);
+        }
       }
+      merged.cards = keepOrder.map((k) => bestByName.get(k)!);
+      const validIds = new Set(merged.cards.map((c) => c.id));
+      merged.favorites = Array.from(favSet).filter((id) => validIds.has(id));
       return merged;
     } catch {
       return createInitialState();

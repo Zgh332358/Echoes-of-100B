@@ -291,6 +291,66 @@ const POOLS: Record<RegionId, NamePool> = {
   },
 };
 
+const CN_SURNAMES_EXT: BiText[] = [
+  { zh: '李', en: 'Li' }, { zh: '王', en: 'Wang' }, { zh: '张', en: 'Zhang' }, { zh: '刘', en: 'Liu' },
+  { zh: '陈', en: 'Chen' }, { zh: '杨', en: 'Yang' }, { zh: '赵', en: 'Zhao' }, { zh: '周', en: 'Zhou' },
+  { zh: '吴', en: 'Wu' }, { zh: '徐', en: 'Xu' }, { zh: '孙', en: 'Sun' }, { zh: '沈', en: 'Shen' },
+  { zh: '林', en: 'Lin' }, { zh: '宋', en: 'Song' }, { zh: '谢', en: 'Xie' }, { zh: '黄', en: 'Huang' },
+  { zh: '胡', en: 'Hu' }, { zh: '朱', en: 'Zhu' }, { zh: '高', en: 'Gao' }, { zh: '何', en: 'He' },
+  { zh: '郭', en: 'Guo' }, { zh: '马', en: 'Ma' }, { zh: '罗', en: 'Luo' }, { zh: '梁', en: 'Liang' },
+  { zh: '郑', en: 'Zheng' }, { zh: '韩', en: 'Han' }, { zh: '唐', en: 'Tang' }, { zh: '冯', en: 'Feng' },
+  { zh: '于', en: 'Yu' }, { zh: '董', en: 'Dong' }, { zh: '程', en: 'Cheng' }, { zh: '曹', en: 'Cao' },
+  { zh: '袁', en: 'Yuan' }, { zh: '邓', en: 'Deng' }, { zh: '许', en: 'Xu' }, { zh: '傅', en: 'Fu' },
+  { zh: '曾', en: 'Zeng' }, { zh: '彭', en: 'Peng' }, { zh: '吕', en: 'Lyu' }, { zh: '苏', en: 'Su' },
+  { zh: '卢', en: 'Lu' }, { zh: '蒋', en: 'Jiang' }, { zh: '蔡', en: 'Cai' }, { zh: '贾', en: 'Jia' },
+  { zh: '丁', en: 'Ding' }, { zh: '魏', en: 'Wei' }, { zh: '叶', en: 'Ye' }, { zh: '潘', en: 'Pan' },
+];
+
+const CN_CHAR_M1: BiText[] = [
+  { zh: '明', en: 'Ming' }, { zh: '子', en: 'Zi' }, { zh: '文', en: 'Wen' }, { zh: '长', en: 'Chang' },
+  { zh: '敬', en: 'Jing' }, { zh: '青', en: 'Qing' }, { zh: '景', en: 'Jing' }, { zh: '守', en: 'Shou' },
+  { zh: '建', en: 'Jian' }, { zh: '浩', en: 'Hao' }, { zh: '云', en: 'Yun' }, { zh: '思', en: 'Si' },
+  { zh: '启', en: 'Qi' }, { zh: '博', en: 'Bo' }, { zh: '泽', en: 'Ze' }, { zh: '致', en: 'Zhi' },
+  { zh: '嘉', en: 'Jia' }, { zh: '逸', en: 'Yi' }, { zh: '知', en: 'Zhi' }, { zh: '修', en: 'Xiu' },
+  { zh: '承', en: 'Cheng' }, { zh: '弘', en: 'Hong' }, { zh: '怀', en: 'Huai' }, { zh: '书', en: 'Shu' },
+  { zh: '峻', en: 'Jun' }, { zh: '朗', en: 'Lang' }, { zh: '星', en: 'Xing' }, { zh: '德', en: 'De' },
+];
+
+const CN_CHAR_M2: BiText[] = [
+  { zh: '远', en: 'yuan' }, { zh: '安', en: 'an' }, { zh: '博', en: 'bo' }, { zh: '生', en: 'sheng' },
+  { zh: '之', en: 'zhi' }, { zh: '山', en: 'shan' }, { zh: '行', en: 'xing' }, { zh: '义', en: 'yi' },
+  { zh: '国', en: 'guo' }, { zh: '然', en: 'ran' }, { zh: '帆', en: 'fan' }, { zh: '轩', en: 'xuan' },
+  { zh: '宇', en: 'yu' }, { zh: '诚', en: 'cheng' }, { zh: '飞', en: 'fei' }, { zh: '起', en: 'qi' },
+  { zh: '河', en: 'he' }, { zh: '哲', en: 'zhe' }, { zh: '扬', en: 'yang' }, { zh: '齐', en: 'qi' },
+  { zh: '谦', en: 'qian' }, { zh: '源', en: 'yuan' }, { zh: '木', en: 'mu' }, { zh: '峰', en: 'feng' },
+  { zh: '宁', en: 'ning' }, { zh: '平', en: 'ping' }, { zh: '康', en: 'kang' }, { zh: '松', en: 'song' },
+];
+
+const CN_CHAR_F1: BiText[] = [
+  { zh: '清', en: 'Qing' }, { zh: '婉', en: 'Wan' }, { zh: '秀', en: 'Xiu' }, { zh: '春', en: 'Chun' },
+  { zh: '若', en: 'Ruo' }, { zh: '梅', en: 'Mei' }, { zh: '素', en: 'Su' }, { zh: '玉', en: 'Yu' },
+  { zh: '知', en: 'Zhi' }, { zh: '静', en: 'Jing' }, { zh: '云', en: 'Yun' }, { zh: '书', en: 'Shu' },
+  { zh: '嘉', en: 'Jia' }, { zh: '思', en: 'Si' }, { zh: '明', en: 'Ming' }, { zh: '语', en: 'Yu' },
+  { zh: '安', en: 'An' }, { zh: '映', en: 'Ying' }, { zh: '可', en: 'Ke' }, { zh: '诗', en: 'Shi' },
+  { zh: '沐', en: 'Mu' }, { zh: '欣', en: 'Xin' }, { zh: '羽', en: 'Yu' }, { zh: '星', en: 'Xing' },
+];
+
+const CN_CHAR_F2: BiText[] = [
+  { zh: '照', en: 'zhao' }, { zh: '儿', en: 'er' }, { zh: '英', en: 'ying' }, { zh: '兰', en: 'lan' },
+  { zh: '水', en: 'shui' }, { zh: '香', en: 'xiang' }, { zh: '心', en: 'xin' }, { zh: '珍', en: 'zhen' },
+  { zh: '夏', en: 'xia' }, { zh: '姝', en: 'shu' }, { zh: '舒', en: 'shu' }, { zh: '瑶', en: 'yao' },
+  { zh: '宁', en: 'ning' }, { zh: '禾', en: 'he' }, { zh: '月', en: 'yue' }, { zh: '晨', en: 'chen' },
+  { zh: '澜', en: 'lan' }, { zh: '雪', en: 'xue' }, { zh: '盈', en: 'ying' }, { zh: '涵', en: 'han' },
+  { zh: '晴', en: 'qing' }, { zh: '妍', en: 'yan' }, { zh: '溪', en: 'xi' }, { zh: '彤', en: 'tong' },
+];
+
+const PREHISTORIC_CLANS: BiText[] = [
+  { zh: '炎', en: 'Yan' }, { zh: '石', en: 'Shi' }, { zh: '风', en: 'Feng' }, { zh: '河', en: 'He' },
+  { zh: '林', en: 'Lin' }, { zh: '山', en: 'Shan' }, { zh: '云', en: 'Yun' }, { zh: '岩', en: 'Yan' },
+  { zh: '火', en: 'Huo' }, { zh: '星', en: 'Xing' }, { zh: '鹿', en: 'Lu' }, { zh: '鹰', en: 'Ying' },
+  { zh: '熊', en: 'Xiong' }, { zh: '狼', en: 'Lang' }, { zh: '谷', en: 'Gu' }, { zh: '原', en: 'Yuan' },
+];
+
 export function generatePersonName(
   rng: PRNG,
   region: RegionId,
@@ -298,14 +358,25 @@ export function generatePersonName(
   gender: 'M' | 'F',
 ): BiText {
   if (era === 'prehistoric') {
-    return rng.pick(PREHISTORIC_NAMES);
+    const base = rng.pick(PREHISTORIC_NAMES);
+    const clan = rng.pick(PREHISTORIC_CLANS);
+    return {
+      zh: `${clan.zh}氏${base.zh}`,
+      en: `${base.en} of ${clan.en}`,
+    };
+  }
+  if (region === 'china') {
+    const surname = rng.pick(CN_SURNAMES_EXT);
+    const c1 = rng.pick(gender === 'M' ? CN_CHAR_M1 : CN_CHAR_F1);
+    const c2 = rng.pick(gender === 'M' ? CN_CHAR_M2 : CN_CHAR_F2);
+    return {
+      zh: `${surname.zh}${c1.zh}${c2.zh}`,
+      en: `${surname.en} ${c1.en}${c2.en}`,
+    };
   }
   const pool = POOLS[region];
   const given = rng.pick(gender === 'M' ? pool.male : pool.female);
-  // Bronze age often single-name
-  if (era === 'bronze' && rng.next() < 0.55) {
-    return given;
-  }
+  // Bronze age often single-name, combine with regional surname/clan for huge uniqueness space
   const surname = rng.pick(pool.surnames);
   if (pool.surnameFirst) {
     return {
@@ -317,4 +388,43 @@ export function generatePersonName(
     zh: `${given.zh}·${surname.zh}`,
     en: `${given.en} ${surname.en}`,
   };
+}
+
+/**
+ * Guarantees a procedural card name never collides with any already-owned name in `ownedNames`.
+ */
+export function ensureUniqueName(
+  base: BiText,
+  region: RegionId,
+  rng: PRNG,
+  ownedNames: Set<string>,
+): BiText {
+  if (!ownedNames.has(base.zh)) return base;
+  const pool = POOLS[region];
+  // Try adding a second authentic surname/middle name element for non-Chinese regions or extra character for Chinese
+  for (let i = 0; i < 40; i++) {
+    if (region === 'china') {
+      const sn = rng.pick(CN_SURNAMES_EXT);
+      const c1 = rng.pick(CN_CHAR_M1);
+      const c2 = rng.pick(CN_CHAR_F2);
+      const candZh = `${sn.zh}${c1.zh}${c2.zh}`;
+      if (!ownedNames.has(candZh)) {
+        return { zh: candZh, en: `${sn.en} ${c1.en}${c2.en}` };
+      }
+    } else {
+      const mid = rng.pick(pool.surnames);
+      const candZh = `${base.zh}·${mid.zh}`;
+      if (!ownedNames.has(candZh)) {
+        return { zh: candZh, en: `${base.en} ${mid.en}` };
+      }
+    }
+  }
+  // Absolute mathematical fallback: short Roman numeral lineage
+  const romans = ['II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
+  for (const rm of romans) {
+    const candZh = `${base.zh} ${rm}`;
+    if (!ownedNames.has(candZh)) return { zh: candZh, en: `${base.en} ${rm}` };
+  }
+  const tag = rng.int(100, 999);
+  return { zh: `${base.zh} #${tag}`, en: `${base.en} #${tag}` };
 }
