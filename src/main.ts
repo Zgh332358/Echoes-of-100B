@@ -45,10 +45,11 @@ class App {
   private colPage = 0;
   private inspectingCard: CardRecord | null = null;
 
-  // Toast queue
+  // Toast queue & view transition tracking
   private toastTimer: number | null = null;
   private prevExp = store.state.exp;
   private prevLevel = store.state.level;
+  private lastViewKey = '';
 
   constructor(root: HTMLElement) {
     this.root = root;
@@ -202,18 +203,33 @@ class App {
 
     shell.appendChild(header);
 
-    // Main content viewport
+    // Main content viewport (animate entrance ONLY when switching views, not on in-place state updates)
+    const viewKey =
+      this.tab === 'home'
+        ? this.tenPullCards
+          ? 'home:ten'
+          : this.revealDeck.length > 0
+            ? `home:card:${this.revealIndex}`
+            : 'home:pack'
+        : this.tab === 'collection'
+          ? this.inspectingCard
+            ? `col:detail:${this.inspectingCard.id}`
+            : `col:grid:${this.colFilter}:${this.colRarity}:${this.colPage}`
+          : this.tab;
+    const isNewView = viewKey !== this.lastViewKey;
+    this.lastViewKey = viewKey;
+
     const main = document.createElement('main');
-    main.className = 'app-main view-enter';
+    main.className = `app-main ${isNewView ? 'view-enter' : ''}`;
 
     if (this.tab === 'home') {
       main.appendChild(this.renderHome());
     } else if (this.tab === 'collection') {
-      main.appendChild(this.renderCollection());
+      main.appendChild(this.renderCollection(isNewView));
     } else if (this.tab === 'trophies') {
-      main.appendChild(this.renderTrophies());
+      main.appendChild(this.renderTrophies(isNewView));
     } else if (this.tab === 'market') {
-      main.appendChild(this.renderMarket());
+      main.appendChild(this.renderMarket(isNewView));
     }
 
     shell.appendChild(main);
@@ -896,7 +912,7 @@ class App {
   }
 
   // ==================== COLLECTION TAB ====================
-  private renderCollection(): HTMLElement {
+  private renderCollection(animate = false): HTMLElement {
     const lang = store.state.lang;
     const dict = t(lang);
     const wrap = document.createElement('div');
@@ -999,8 +1015,8 @@ class App {
 
     pageSlice.forEach((card, idx) => {
       const tile = document.createElement('div');
-      tile.className = `col-tile tile-${card.rarity.toLowerCase()} stagger-item`;
-      tile.style.animationDelay = `${Math.min(idx * 25, 300)}ms`;
+      tile.className = `col-tile tile-${card.rarity.toLowerCase()} ${animate ? 'stagger-item' : ''}`;
+      if (animate) tile.style.animationDelay = `${Math.min(idx * 25, 300)}ms`;
 
       const cv = document.createElement('canvas');
       cv.className = 'col-thumb-canvas';
@@ -1066,7 +1082,7 @@ class App {
   }
 
   // ==================== TROPHIES TAB ====================
-  private renderTrophies(): HTMLElement {
+  private renderTrophies(animate = false): HTMLElement {
     const lang = store.state.lang;
     const dict = t(lang);
     const wrap = document.createElement('div');
@@ -1092,8 +1108,8 @@ class App {
       const nextExp = isMax ? 0 : tr.expRewards[unlockedTier];
 
       const card = document.createElement('div');
-      card.className = `trophy-card stagger-item ${unlockedTier > 0 ? 'unlocked' : ''} ${isMax ? 'maxed' : ''}`;
-      card.style.animationDelay = `${Math.min(idx * 18, 280)}ms`;
+      card.className = `trophy-card ${animate ? 'stagger-item' : ''} ${unlockedTier > 0 ? 'unlocked' : ''} ${isMax ? 'maxed' : ''}`;
+      if (animate) card.style.animationDelay = `${Math.min(idx * 18, 280)}ms`;
       card.innerHTML = `
         <div class="tr-icon">${tr.icon}</div>
         <div class="tr-body">
@@ -1118,7 +1134,7 @@ class App {
   }
 
   // ==================== MARKET TAB ====================
-  private renderMarket(): HTMLElement {
+  private renderMarket(animate = false): HTMLElement {
     const s = store.state;
     const lang = s.lang;
     const dict = t(lang);
@@ -1132,7 +1148,7 @@ class App {
 
     const canClaimMile = s.level >= s.market.milestoneLevel;
     const mileCard = document.createElement('div');
-    mileCard.className = 'market-banner golden-banner stagger-item';
+    mileCard.className = `market-banner golden-banner ${animate ? 'stagger-item' : ''}`;
     const mileCv = document.createElement('canvas');
     drawPackCanvas(mileCv, PACK_BY_ID.golden_legends_1, lang, 78, 110, 'full');
     mileCard.appendChild(mileCv);
@@ -1154,8 +1170,8 @@ class App {
     const now = Date.now();
     const basicReady = now >= s.market.basicCooldownEnd;
     const basicCard = document.createElement('div');
-    basicCard.className = 'market-banner basic-banner stagger-item';
-    basicCard.style.animationDelay = '50ms';
+    basicCard.className = `market-banner basic-banner ${animate ? 'stagger-item' : ''}`;
+    if (animate) basicCard.style.animationDelay = '50ms';
     const basicCv = document.createElement('canvas');
     drawPackCanvas(basicCv, PACK_BY_ID.basic_1, lang, 78, 110, 'full');
     basicCard.appendChild(basicCv);
@@ -1186,8 +1202,8 @@ class App {
       const pdef = PACK_BY_ID[slot.packId];
       if (!pdef) return;
       const tile = document.createElement('div');
-      tile.className = `shelf-tile stagger-item ${pdef.isRareType ? 'rare-tile' : ''} ${slot.claimed ? 'claimed' : ''}`;
-      tile.style.animationDelay = `${80 + idx * 40}ms`;
+      tile.className = `shelf-tile ${animate ? 'stagger-item' : ''} ${pdef.isRareType ? 'rare-tile' : ''} ${slot.claimed ? 'claimed' : ''}`;
+      if (animate) tile.style.animationDelay = `${80 + idx * 40}ms`;
       const cv = document.createElement('canvas');
       drawPackCanvas(cv, pdef, lang, 92, 128, 'full');
       tile.appendChild(cv);
@@ -1219,12 +1235,17 @@ class App {
     const s = store.state;
     const dict = t(s.lang);
     const basicClock = document.getElementById('basicClock');
+    const basicBtn = document.getElementById('basicClaimBtn') as HTMLButtonElement | null;
     if (basicClock) {
       if (now >= s.market.basicCooldownEnd) {
-        this.render();
-        return;
+        // Re-render ONLY once on the exact transition from cooldown -> ready (fixes 1s flicker!)
+        if (basicBtn && basicBtn.disabled) {
+          this.render();
+          return;
+        }
+      } else {
+        basicClock.textContent = `${dict.resetIn} ${formatCountdown(s.market.basicCooldownEnd - now)}`;
       }
-      basicClock.textContent = `${dict.resetIn} ${formatCountdown(s.market.basicCooldownEnd - now)}`;
     }
     const shelfClock = document.getElementById('shelfClock');
     if (shelfClock) {
