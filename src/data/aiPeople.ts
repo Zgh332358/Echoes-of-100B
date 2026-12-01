@@ -1,6 +1,7 @@
 import { BiText, LegendDef, RegionId, StatKey } from '../types';
 import { PRNG } from '../engine/prng';
-import { build300AcademicExpansion } from './aiAcademicExpansion';
+import { getRealAcademicExpansion } from './aiAcademicExpansion';
+import { getRealIndustryExpansion } from './aiIndustryExpansion';
 
 export interface AiLegendDef extends LegendDef {
   aiCountry: 'cn' | 'us' | 'eu';
@@ -1179,172 +1180,15 @@ const REAL_AI_SEEDS: RealAiSeed[] = [
   },
 ];
 
-// ==================== 4. REAL-COMPANY-ALIGNED CN & US AI INDUSTRY ROSTER EXPANSION (TO REACH EXACTLY 500, STRICTLY SR / SSR ONLY) ====================
+// ==================== 4. 100% REAL-HUMAN CURATED AI DATABASE ASSEMBLY (ZERO PROCEDURAL / FAKE NAMES) ====================
 
-const CN_AI_COMPANIES: BiText[] = [
-  { zh: 'DeepSeek · 杭州', en: 'DeepSeek · Hangzhou' },
-  { zh: '阿里巴巴 Qwen · 杭州', en: 'Alibaba Qwen · Hangzhou' },
-  { zh: '月之暗面 Moonshot AI · 北京', en: 'Moonshot AI · Beijing' },
-  { zh: '智谱 AI (GLM) · 北京', en: 'Zhipu AI (GLM) · Beijing' },
-  { zh: 'MiniMax · 上海', en: 'MiniMax · Shanghai' },
-  { zh: '阶跃星辰 StepFun · 上海', en: 'StepFun · Shanghai' },
-  { zh: '字节跳动 Seed · 北京/上海', en: 'ByteDance Seed' },
-  { zh: '腾讯混元 · 深圳', en: 'Tencent Hunyuan · Shenzhen' },
-  { zh: '百度文心 · 北京', en: 'Baidu ERNIE · Beijing' },
-  { zh: '面壁智能 ModelBest · 北京', en: 'ModelBest · Beijing' },
-  { zh: '零一万物 01.AI · 北京', en: '01.AI · Beijing' },
-  { zh: '百川智能 · 北京', en: 'Baichuan AI · Beijing' },
-  { zh: '宇树科技 Unitree · 杭州', en: 'Unitree Robotics · Hangzhou' },
-  { zh: '智元机器人 AgiBot · 上海', en: 'AgiBot · Shanghai' },
-  { zh: '银河通用 Galbot · 北京', en: 'Galbot · Beijing' },
-  { zh: '上海 AI Lab (InternLM)', en: 'Shanghai AI Lab (InternLM)' },
-  { zh: '硅基流动 SiliconFlow · 北京', en: 'SiliconFlow · Beijing' },
-  { zh: '生数科技 Vidu · 北京', en: 'Shengshu Vidu · Beijing' },
-  { zh: '可灵 AI (快手) · 北京', en: 'Kling AI (Kuaishou) · Beijing' },
-  { zh: '寒武纪 / 智算芯片 · 北京', en: 'Cambricon / AI Silicon' },
-];
-
-const US_AI_COMPANIES: BiText[] = [
-  { zh: 'OpenAI · 旧金山', en: 'OpenAI · San Francisco' },
-  { zh: 'Anthropic · 旧金山', en: 'Anthropic · San Francisco' },
-  { zh: 'Google DeepMind · 山景城', en: 'Google DeepMind · Mountain View' },
-  { zh: 'NVIDIA Research · 圣克拉拉', en: 'NVIDIA Research · Santa Clara' },
-  { zh: 'Meta AI (FAIR/GenAI) · 门洛帕克', en: 'Meta AI · Menlo Park' },
-  { zh: 'xAI · 帕洛阿尔托', en: 'xAI · Palo Alto' },
-  { zh: 'Cursor (Anysphere) · 旧金山', en: 'Cursor (Anysphere) · SF' },
-  { zh: 'Perplexity · 旧金山', en: 'Perplexity · San Francisco' },
-  { zh: 'Hugging Face · 纽约', en: 'Hugging Face · New York' },
-  { zh: 'Scale AI · 旧金山', en: 'Scale AI · San Francisco' },
-  { zh: 'Together AI · 旧金山', en: 'Together AI · San Francisco' },
-  { zh: 'Fireworks AI · 红木城', en: 'Fireworks AI · Redwood City' },
-  { zh: 'World Labs · 旧金山', en: 'World Labs · San Francisco' },
-  { zh: 'Physical Intelligence · 旧金山', en: 'Physical Intelligence · SF' },
-  { zh: 'Thinking Machines Lab · 旧金山', en: 'Thinking Machines Lab · SF' },
-  { zh: 'SSI · 帕洛阿尔托', en: 'SSI · Palo Alto' },
-  { zh: 'Runway / 视频生成 · 纽约', en: 'Runway · New York' },
-  { zh: 'Midjourney · 旧金山', en: 'Midjourney · San Francisco' },
-  { zh: 'Databricks Mosaic · 旧金山', en: 'Databricks Mosaic · SF' },
-  { zh: 'Figure AI / 人形机器人 · 圣何塞', en: 'Figure AI · San Jose' },
-];
-
-const CORE_AI_TRACKS: { role: BiText; talent: string; prop: string; wish: BiText }[] = [
-  {
-    role: { zh: '大模型预训练核心架构师', en: 'Staff LLM Pre-training Architect' },
-    talent: 'scaling_vision', prop: 'laptop',
-    wish: { zh: '愿万卡预训练 Loss 曲线一路平滑收敛，见证下一次智能涌现。', en: 'May the mega-cluster loss curve drop smoothly into the next emergent leap.' },
-  },
-  {
-    role: { zh: '强化学习与深度推理研究员', en: 'Staff RL & Reasoning Researcher' },
-    talent: 'ai_architecture', prop: 'laptop',
-    wish: { zh: '用可验证奖励训练出在数学与代码上自我纠错的推理模型。', en: 'Train reasoning models with verifiable rewards that self-correct effortlessly.' },
-  },
-  {
-    role: { zh: 'CUDA / Triton 推理算子专家', en: 'Principal CUDA & Kernel Engineer' },
-    talent: 'cuda_wizard', prop: 'laptop',
-    wish: { zh: '将显存带宽与张量核心榨干到物理极限，把首字延迟压到毫秒级。', en: 'Saturate tensor cores and HBM bandwidth for sub-50ms time-to-first-token.' },
-  },
-  {
-    role: { zh: '多模态与视频世界模型研究员', en: 'Multimodal & World Model Researcher' },
-    talent: 'multimodal_craft', prop: 'palette',
-    wish: { zh: '让统一多模态架构理解真实物理世界的每一帧光影与运动。', en: 'Teach unified multimodal models the true physics of light and motion.' },
-  },
-  {
-    role: { zh: '自主编程与 AI Agent 架构师', en: 'Autonomous Coding Agent Architect' },
-    talent: 'agent_orchestrator', prop: 'laptop',
-    wish: { zh: '构建能自主规划、调试并交付生产级代码的开源软件智能体。', en: 'Build autonomous software agents that plan, debug, and ship clean production code.' },
-  },
-  {
-    role: { zh: '具身智能与 VLA 策略研究员', en: 'Embodied AI & VLA Policy Lead' },
-    talent: 'embodied_control', prop: 'tool',
-    wish: { zh: '打通视觉感知与灵巧手控制，让人形机器人走出实验室。', en: 'Bridge vision-language policies and dexterous hands so robots thrive in real homes.' },
-  },
-  {
-    role: { zh: 'AI 安全对齐与可解释性科学家', en: 'AI Alignment & Interpretability Lead' },
-    talent: 'ai_alignment', prop: 'book',
-    wish: { zh: '看清神经元背后的概念表征，为前沿智能守住诚实与安全底线。', en: 'Map internal concepts and safeguard honesty as models scale.' },
-  },
-  {
-    role: { zh: '万卡智算集群与通信系统专家', en: 'AI Supercluster Systems Architect' },
-    talent: 'cluster_tamer', prop: 'tool',
-    wish: { zh: '实现万卡级零故障弹性容错训练，把有效算力利用率推向巅峰。', en: 'Keep tens of thousands of GPUs humming with fault-tolerant zero-bubble parallelism.' },
-  },
-  {
-    role: { zh: '合成数据与高质量语料负责人', en: 'Frontier Data & Synthesis Lead' },
-    talent: 'experiment_design', prop: 'laptop',
-    wish: { zh: '提炼高信息密度推理语料，让小参数模型释放越级智慧。', en: 'Distill textbook-grade synthetic data so compact models rival giants.' },
-  },
-  {
-    role: { zh: 'AI4Science 生命与材料科学家', en: 'AI4Science Molecular Researcher' },
-    talent: 'experiment_design', prop: 'flask',
-    wish: { zh: '用生成式模型加速新药分子与下一代清洁能源材料的发现。', en: 'Accelerate novel therapeutics and clean-energy materials with generative AI.' },
-  },
-];
-
-const CN_SURNAMES: BiText[] = [
-  { zh: '陈', en: 'Chen' }, { zh: '林', en: 'Lin' }, { zh: '周', en: 'Zhou' }, { zh: '徐', en: 'Xu' },
-  { zh: '孙', en: 'Sun' }, { zh: '胡', en: 'Hu' }, { zh: '朱', en: 'Zhu' }, { zh: '高', en: 'Gao' },
-  { zh: '郭', en: 'Guo' }, { zh: '罗', en: 'Luo' }, { zh: '梁', en: 'Liang' }, { zh: '宋', en: 'Song' },
-  { zh: '郑', en: 'Zheng' }, { zh: '谢', en: 'Xie' }, { zh: '韩', en: 'Han' }, { zh: '唐', en: 'Tang' },
-  { zh: '冯', en: 'Feng' }, { zh: '于', en: 'Yu' }, { zh: '董', en: 'Dong' }, { zh: '萧', en: 'Xiao' },
-  { zh: '程', en: 'Cheng' }, { zh: '曹', en: 'Cao' }, { zh: '袁', en: 'Yuan' }, { zh: '邓', en: 'Deng' },
-  { zh: '许', en: 'Xu' }, { zh: '傅', en: 'Fu' }, { zh: '沈', en: 'Shen' }, { zh: '曾', en: 'Zeng' },
-  { zh: '彭', en: 'Peng' }, { zh: '吕', en: 'Lyu' }, { zh: '苏', en: 'Su' }, { zh: '卢', en: 'Lu' },
-  { zh: '蒋', en: 'Jiang' }, { zh: '蔡', en: 'Cai' }, { zh: '贾', en: 'Jia' }, { zh: '丁', en: 'Ding' },
-  { zh: '魏', en: 'Wei' }, { zh: '薛', en: 'Xue' }, { zh: '叶', en: 'Ye' }, { zh: '阎', en: 'Yan' },
-];
-
-const CN_GIVEN_M: BiText[] = [
-  { zh: '宇航', en: 'Yuhang' }, { zh: '思远', en: 'Siyuan' }, { zh: '启明', en: 'Qiming' }, { zh: '博闻', en: 'Bowen' },
-  { zh: '子轩', en: 'Zixuan' }, { zh: '泽宇', en: 'Zeyu' }, { zh: '铭轩', en: 'Mingxuan' }, { zh: '致远', en: 'Zhiyuan' },
-  { zh: '嘉诚', en: 'Jiacheng' }, { zh: '昊天', en: 'Haotian' }, { zh: '逸飞', en: 'Yifei' }, { zh: '景深', en: 'Jingshen' },
-  { zh: '知行', en: 'Zhixing' }, { zh: '云起', en: 'Yunqi' }, { zh: '星河', en: 'Xinghe' }, { zh: '奕辰', en: 'Yichen' },
-  { zh: '明哲', en: 'Mingzhe' }, { zh: '锐进', en: 'Ruijin' }, { zh: '清扬', en: 'Qingyang' }, { zh: '天翊', en: 'Tianyi' },
-  { zh: '文昊', en: 'Wenhao' }, { zh: '浩宇', en: 'Haoyu' }, { zh: '峻熙', en: 'Junxi' }, { zh: '哲瀚', en: 'Zhehan' },
-];
-
-const CN_GIVEN_F: BiText[] = [
-  { zh: '若琳', en: 'Ruolin' }, { zh: '思琪', en: 'Siqi' }, { zh: '佳宁', en: 'Jianing' }, { zh: '语嫣', en: 'Yuyan' },
-  { zh: '清禾', en: 'Qinghe' }, { zh: '婉清', en: 'Wanqing' }, { zh: '星瑶', en: 'Xingyao' }, { zh: '可欣', en: 'Kexin' },
-  { zh: '知微', en: 'Zhiwei' }, { zh: '书瑶', en: 'Shuyao' }, { zh: '婧琪', en: 'Jingqi' }, { zh: '沐晴', en: 'Muqing' },
-  { zh: '欣妍', en: 'Xinyan' }, { zh: '安琪', en: 'Anqi' }, { zh: '云溪', en: 'Yunxi' }, { zh: '明月', en: 'Mingyue' },
-  { zh: '诗涵', en: 'Shihan' }, { zh: '若曦', en: 'Ruoxi' }, { zh: '静怡', en: 'Jingyi' }, { zh: '羽彤', en: 'Yutong' },
-];
-
-const US_FIRST_M: BiText[] = [
-  { zh: '伊桑', en: 'Ethan' }, { zh: '利亚姆', en: 'Liam' }, { zh: '诺亚', en: 'Noah' }, { zh: '卢卡斯', en: 'Lucas' },
-  { zh: '凯文', en: 'Kevin' }, { zh: '丹尼尔', en: 'Daniel' }, { zh: '瑞安', en: 'Ryan' }, { zh: '内森', en: 'Nathan' },
-  { zh: '戴维', en: 'David' }, { zh: '埃里克', en: 'Eric' }, { zh: '艾登', en: 'Aiden' }, { zh: '迪伦', en: 'Dylan' },
-  { zh: '欧文', en: 'Owen' }, { zh: '阿琼', en: 'Arjun' }, { zh: '罗汉', en: 'Rohan' }, { zh: '凯尔', en: 'Kyle' },
-  { zh: '加布里埃尔', en: 'Gabriel' }, { zh: '亚伦', en: 'Aaron' }, { zh: '科尔', en: 'Cole' }, { zh: '马克斯', en: 'Max' },
-  { zh: '塞巴斯蒂安', en: 'Sebastian' }, { zh: '朱利安', en: 'Julian' }, { zh: '卡莱布', en: 'Caleb' }, { zh: '艾萨克', en: 'Isaac' },
-];
-
-const US_FIRST_F: BiText[] = [
-  { zh: '玛雅', en: 'Maya' }, { zh: '克洛伊', en: 'Chloe' }, { zh: '格蕾丝', en: 'Grace' }, { zh: '索菲亚', en: 'Sophia' },
-  { zh: '汉娜', en: 'Hannah' }, { zh: '奥利维亚', en: 'Olivia' }, { zh: '瑞秋', en: 'Rachel' }, { zh: '艾米丽', en: 'Emily' },
-  { zh: '克莱尔', en: 'Claire' }, { zh: '娜塔莉', en: 'Natalie' }, { zh: '普里亚', en: 'Priya' }, { zh: '佐伊', en: 'Zoe' },
-  { zh: '艾娃', en: 'Ava' }, { zh: '劳伦', en: 'Lauren' }, { zh: '艾琳', en: 'Erin' }, { zh: '伊莎贝尔', en: 'Isabel' },
-  { zh: '艾琳娜', en: 'Elena' }, { zh: '奥黛丽', en: 'Audrey' }, { zh: '萨曼莎', en: 'Samantha' }, { zh: '维多利亚', en: 'Victoria' },
-];
-
-const US_LAST: BiText[] = [
-  { zh: '帕克', en: 'Parker' }, { zh: '米勒', en: 'Miller' }, { zh: '陈', en: 'Chen' }, { zh: '帕特尔', en: 'Patel' },
-  { zh: '布鲁克斯', en: 'Brooks' }, { zh: '金', en: 'Kim' }, { zh: '贝内特', en: 'Bennett' }, { zh: '里德', en: 'Reed' },
-  { zh: '库珀', en: 'Cooper' }, { zh: '摩根', en: 'Morgan' }, { zh: '福斯特', en: 'Foster' }, { zh: '格雷', en: 'Gray' },
-  { zh: '沃德', en: 'Ward' }, { zh: '海耶斯', en: 'Hayes' }, { zh: '科尔曼', en: 'Coleman' }, { zh: '罗斯', en: 'Ross' },
-  { zh: '贝尔', en: 'Bell' }, { zh: '莫里斯', en: 'Morris' }, { zh: '鲍威尔', en: 'Powell' }, { zh: '拉米雷斯', en: 'Ramirez' },
-  { zh: '夏尔马', en: 'Sharma' }, { zh: '沃森', en: 'Watson' }, { zh: '普莱斯', en: 'Price' }, { zh: '桑德斯', en: 'Sanders' },
-  { zh: '迈尔斯', en: 'Myers' }, { zh: '朗', en: 'Long' }, { zh: '休斯', en: 'Hughes' }, { zh: '弗洛雷斯', en: 'Flores' },
-  { zh: '西蒙斯', en: 'Simmons' }, { zh: '布莱恩特', en: 'Bryant' }, { zh: '亚历山大', en: 'Alexander' }, { zh: '格里芬', en: 'Griffin' },
-];
-
-function hydrateSeed(seed: RealAiSeed, idx: number, isPublicFigure = true): AiLegendDef {
+function hydrateSeed(seed: RealAiSeed, idx: number): AiLegendDef {
   const rng = new PRNG(0x2026a100 + idx * 7919);
-  const ageYears = Math.max(22, seed.activeYear - seed.birthYear);
+  const ageYears = Math.max(20, seed.activeYear - seed.birthYear);
   const drawnAgeMonths = ageYears * 12 + rng.int(0, 11);
   const lifespanMonths = Math.max(ageYears + 30, rng.int(82, 98)) * 12 + rng.int(0, 11);
-  // Stride 3,917,311 keeps all 800 AI NOs cleanly inside [96.5B, 99.64B] < 100B
-  const no = 96_500_000_000 + idx * 3_917_311 + rng.int(1000, 99999);
+  // Deterministic NO cleanly within [96.5B, 99.6B] < 100B
+  const no = 96_500_000_000 + idx * 5_419_127 + rng.int(1000, 99999);
 
   const stats: Record<StatKey, number> = {
     body: rng.int(58, 92),
@@ -1382,122 +1226,41 @@ function hydrateSeed(seed: RealAiSeed, idx: number, isPublicFigure = true): AiLe
     aiCountry: seed.country,
     aiTrack: seed.track,
     aiActiveYear: seed.activeYear,
-    isPublicFigure,
+    isPublicFigure: true,
     paperHighlight: seed.paperHighlight,
   };
 }
 
-function buildExpanded800AiPool(): AiLegendDef[] {
-  // 1. Existing 134 real named seeds (60 Academic UR/SSR + 74 Industry UR/SSR/SR)
-  const list: AiLegendDef[] = REAL_AI_SEEDS.map((s, idx) => hydrateSeed(s, idx, true));
-  const usedNamesEn = new Set(list.map((p) => p.name.en));
-  const usedNamesZh = new Set(list.map((p) => p.name.zh));
+/**
+ * Pure 100% Real-Human AI Practitioners Database.
+ * ZERO procedural name generation — every single record corresponds to a real, verifiable human being.
+ */
+function buildRealHumanAiDatabase(): AiLegendDef[] {
+  const combined: RealAiSeed[] = [
+    ...REAL_AI_SEEDS,
+    ...getRealAcademicExpansion(),
+    ...getRealIndustryExpansion(),
+  ];
 
-  // 2. +300 AI Academic Circle First-Authors (150 China + 150 US, all >=700 cites, strictly UR / SSR ONLY)
-  //    Brings Academic Circle to 60 + 300 = 360 people (166 China, 185 US, 9 Europe/Japan)
-  const academic300 = build300AcademicExpansion(usedNamesEn, usedNamesZh);
-  for (const ac of academic300) {
-    const seed: RealAiSeed = {
-      id: ac.id,
-      zh: ac.zh,
-      en: ac.en,
-      gender: ac.gender,
-      rarity: ac.rarity,
-      track: 'academic',
-      country: ac.country,
-      region: ac.region,
-      continent: ac.continent,
-      birthYear: ac.birthYear,
-      activeYear: ac.activeYear,
-      org: ac.org,
-      role: ac.role,
-      wish: ac.wish,
-      talents: ac.talents,
-      prop: ac.prop,
-      fame: ac.fame,
-      mind: ac.mind,
-      paperHighlight: ac.paperHighlight,
-    };
-    list.push(hydrateSeed(seed, list.length, ac.isPublicFigure));
-  }
+  // Strict de-duplication guard by id & exact name
+  const seenIds = new Set<string>();
+  const seenZh = new Set<string>();
+  const list: AiLegendDef[] = [];
 
-  // 3. Preserve all 366 real-company-aligned CN & US AI industry engineers (440 industry total)
-  //    Grand total AI Practitioners = 360 Academic + 440 Industry = EXACTLY 800 (strictly UR / SSR / SR ONLY)
-  const targetTotal = 800;
-  const toGenerate = Math.max(0, targetTotal - list.length);
-
-  for (let i = 0; i < toGenerate; i++) {
-    const isCn = i % 2 === 0;
-    const rng = new PRNG((isCn ? 0x51a05001 : 0x62b05001) + i * 2654435761);
-    const gender: 'M' | 'F' = rng.next() < 0.65 ? 'M' : 'F';
-    const activeYear = 2022 + (i % 5); // 2022..2026
-    const birthYear = activeYear - rng.int(23, 44);
-
-    let nameZh = '';
-    let nameEn = '';
-    for (let attempt = 0; attempt < 40; attempt++) {
-      if (isCn) {
-        const sn = rng.pick(CN_SURNAMES);
-        const gn = rng.pick(gender === 'M' ? CN_GIVEN_M : CN_GIVEN_F);
-        nameZh = `${sn.zh}${gn.zh}`;
-        nameEn = `${sn.en} ${gn.en}`;
-      } else {
-        const fn = rng.pick(gender === 'M' ? US_FIRST_M : US_FIRST_F);
-        const ln = rng.pick(US_LAST);
-        nameZh = `${fn.zh}·${ln.zh}`;
-        nameEn = `${fn.en} ${ln.en}`;
-      }
-      if (!usedNamesEn.has(nameEn) && !usedNamesZh.has(nameZh)) break;
-    }
-    usedNamesEn.add(nameEn);
-    usedNamesZh.add(nameZh);
-
-    const org = isCn
-      ? CN_AI_COMPANIES[Math.floor(i / 2) % CN_AI_COMPANIES.length]
-      : US_AI_COMPANIES[Math.floor(i / 2) % US_AI_COMPANIES.length];
-    const spec = CORE_AI_TRACKS[i % CORE_AI_TRACKS.length];
-
-    // Industry cohort strictly within top 3 levels ONLY (UR / SSR / SR):
-    // ~20% SSR (Principal Scientists / Core Leads), ~80% SR (Staff AI Engineers & OSS Maintainers)
-    const rarity: 'SSR' | 'SR' = rng.next() < 0.2 ? 'SSR' : 'SR';
-    const mind = rarity === 'SSR' ? rng.int(138, 154) : rng.int(118, 137);
-    const fame = rarity === 'SSR' ? rng.int(124, 148) : rng.int(98, 126);
-
-    const extraTalents = ['ai_architecture', 'patience', 'mental_math', 'eidetic', 'experiment_design'];
-    const t2 = rng.pick(extraTalents.filter((t) => t !== spec.talent));
-    const talents = rarity === 'SSR' ? [spec.talent, t2, 'scaling_vision'] : [spec.talent, t2];
-
-    const seed: RealAiSeed = {
-      id: `${isCn ? 'cn' : 'us'}_ai_ext_${String(i + 1).padStart(3, '0')}`,
-      zh: nameZh,
-      en: nameEn,
-      gender,
-      rarity,
-      track: 'industry',
-      country: isCn ? 'cn' : 'us',
-      region: isCn ? 'china' : 'americas',
-      continent: isCn ? 'asia' : 'americas',
-      birthYear,
-      activeYear,
-      org,
-      role: spec.role,
-      wish: spec.wish,
-      talents,
-      prop: spec.prop,
-      fame,
-      mind,
-    };
-
-    list.push(hydrateSeed(seed, list.length, false));
+  for (const seed of combined) {
+    if (seenIds.has(seed.id) || seenZh.has(seed.zh)) continue;
+    seenIds.add(seed.id);
+    seenZh.add(seed.zh);
+    list.push(hydrateSeed(seed, list.length));
   }
 
   return list;
 }
 
-/** Complete AI Practitioners superset: EXACTLY 800 people (360 Academic UR/SSR + 440 Industry UR/SSR/SR) */
-export const ALL_AI_PEOPLE: AiLegendDef[] = buildExpanded800AiPool();
+/** Complete AI Practitioners Database: 100% Real People (strictly UR / SSR / SR ONLY, zero procedural fakes) */
+export const ALL_AI_PEOPLE: AiLegendDef[] = buildRealHumanAiDatabase();
 
-/** Academic Circle subset (360 First-Authors with >=700 citations, 166 CN + 185 US + 9 EU/JP, UR / SSR ONLY) */
+/** Academic Circle subset (100% Real Verified Scholars, strictly UR / SSR ONLY) */
 export const ACADEMIC_AI_PEOPLE: AiLegendDef[] = ALL_AI_PEOPLE.filter((p) => p.aiTrack === 'academic');
 
 /** Regional convenience slices */
