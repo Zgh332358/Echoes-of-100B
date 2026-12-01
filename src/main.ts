@@ -1288,7 +1288,7 @@ class App {
 
       const title = document.createElement('div');
       title.className = 'shelf-pack-name';
-      title.textContent = pdef.name[lang];
+      title.textContent = `${pdef.name[lang]}${pdef.count === 1 ? ' ×2' : ''}`;
       tile.appendChild(title);
 
       const btn = document.createElement('button');

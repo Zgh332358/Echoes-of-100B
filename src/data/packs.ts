@@ -296,9 +296,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'modern_3',
     name: { zh: '现代卡包', en: 'Modern Pack' },
-    subtitle: { zh: '3 张 1951–2026 当代人类（高概率偶遇 AI 从业者）', en: '3 humans from 1951–2026 (incl. AI pioneers)' },
+    subtitle: { zh: '5 张 1951–2026 当代人类（高概率偶遇 AI 从业者）', en: '5 humans from 1951–2026 (high AI odds)' },
     category: 'era',
-    count: 3,
+    count: 5,
     primaryColor: '#1e4e6e',
     secondaryColor: '#38bdf8',
     accentColor: '#e0f7ff',
@@ -309,9 +309,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'china_ai_5',
     name: { zh: '中国 AI 浪潮包', en: 'China AI Wave Pack' },
-    subtitle: { zh: '3 位 100% 实名中国 AI 从业者（SR / SSR / UR）', en: '3 real China AI pioneers (SR / SSR / UR)' },
+    subtitle: { zh: '5 位 100% 实名中国 AI 从业者（SR / SSR / UR）', en: '5 real China AI pioneers (SR / SSR / UR)' },
     category: 'special',
-    count: 3,
+    count: 5,
     primaryColor: '#8c1d40',
     secondaryColor: '#e0485a',
     accentColor: '#ffe6ec',
@@ -322,9 +322,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'us_ai_5',
     name: { zh: '美国 AI 浪潮包', en: 'US AI Wave Pack' },
-    subtitle: { zh: '3 位 100% 实名美国 AI 从业者（SR / SSR / UR）', en: '3 real US AI pioneers (SR / SSR / UR)' },
+    subtitle: { zh: '5 位 100% 实名美国 AI 从业者（SR / SSR / UR）', en: '5 real US AI pioneers (SR / SSR / UR)' },
     category: 'special',
-    count: 3,
+    count: 5,
     primaryColor: '#163b7a',
     secondaryColor: '#3b82f6',
     accentColor: '#e0f2fe',
@@ -335,9 +335,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'ai_academic_3',
     name: { zh: 'AI 学术前沿包', en: 'AI Research Pack' },
-    subtitle: { zh: '3 位实名高引论文一作（仅 SSR / UR）', en: '3 real AI paper first-authors (SSR / UR only)' },
+    subtitle: { zh: '5 位实名高引论文一作（仅 SSR / UR）', en: '5 real AI paper first-authors (SSR / UR only)' },
     category: 'special',
-    count: 3,
+    count: 5,
     primaryColor: '#312e81',
     secondaryColor: '#818cf8',
     accentColor: '#eef2ff',
@@ -349,9 +349,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'cn_ai_academic_2',
     name: { zh: '中国 AI 学术包', en: 'China AI Research Pack' },
-    subtitle: { zh: '2 位实名中国 AI 学术圈学者（仅 SSR / UR）', en: '2 real Chinese AI scholars (SSR / UR only)' },
+    subtitle: { zh: '4 位实名中国 AI 学术圈学者（仅 SSR / UR）', en: '4 real Chinese AI scholars (SSR / UR only)' },
     category: 'special',
-    count: 2,
+    count: 4,
     primaryColor: '#7f1d1d',
     secondaryColor: '#f59e0b',
     accentColor: '#fef3c7',
@@ -363,9 +363,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'ai_global_3',
     name: { zh: '全球 AI 群星包', en: 'Global AI Pioneers Pack' },
-    subtitle: { zh: '3 位中美及全球实名 AI 从业者（SR+）', en: '3 real global AI practitioners (SR+)' },
+    subtitle: { zh: '5 位中美及全球实名 AI 从业者（SR+）', en: '5 real global AI practitioners (SR+)' },
     category: 'special',
-    count: 3,
+    count: 5,
     primaryColor: '#0f4c5c',
     secondaryColor: '#06b6d4',
     accentColor: '#cffafe',
@@ -492,16 +492,21 @@ export const MARKET_SHELF_POOL = PACKS.filter(
 ).map((p) => p.id);
 
 export const CHEST_REWARD_POOL = [
-  // Dedicated AI Packs (~35%)
+  // Dedicated AI Packs (~50%)
+  'china_ai_5',
   'china_ai_5',
   'china_ai_5',
   'us_ai_5',
   'us_ai_5',
+  'us_ai_5',
+  'ai_academic_3',
   'ai_academic_3',
   'ai_academic_3',
   'cn_ai_academic_2',
+  'cn_ai_academic_2',
   'ai_global_3',
-  // AI-Rich 100B Packs (~40%)
+  'ai_global_3',
+  // AI-Rich 100B Packs (~35%)
   'modern_3',
   'modern_3',
   'china_5',
@@ -511,13 +516,9 @@ export const CHEST_REWARD_POOL = [
   'gold_1',
   'legends_1',
   'asia_legends_1',
-  'euro_legends_1',
-  // Classic Historical Packs (~25%)
+  // Classic Historical Packs (~15%)
   'lucky_5',
   'japan_5',
   'france_3',
-  'italy_3',
-  'greece_3',
   'prehistoric_3',
-  'medieval_3',
 ];

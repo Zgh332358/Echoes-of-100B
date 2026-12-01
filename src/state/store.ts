@@ -13,10 +13,10 @@ import { sound } from '../engine/sound';
 
 const STORAGE_KEY = 'cards100b_save_v1';
 export const EXP_PER_LEVEL = 8;
-export const MARKET_BASIC_QTY = 3;
-export const MARKET_SHELF_SIZE = 3;
-export const BASIC_COOLDOWN_MS = 5 * 60 * 1000;
-export const SHELF_RESET_MS = 15 * 60 * 1000;
+export const MARKET_BASIC_QTY = 5;
+export const MARKET_SHELF_SIZE = 6;
+export const BASIC_COOLDOWN_MS = 3 * 60 * 1000;
+export const SHELF_RESET_MS = 10 * 60 * 1000;
 export const MAX_DAILY_GIFTS = 3;
 export const CUSTOM_FORGE_UNLOCK_LEVEL = 20;
 
@@ -26,10 +26,10 @@ export function getEarnedCustomForges(level: number): number {
   return 1 + Math.floor((level - CUSTOM_FORGE_UNLOCK_LEVEL) / 10);
 }
 
-/** Progressive EXP curve calibrated via 400-session real-store simulation to deliver a crisp ~3-minute (180s) core session */
+/** Progressive EXP curve balanced for batch open-all + generous 6-slot shelf & rich chests (~3-3.5 min core loop) */
 export function getExpForLevel(level: number): number {
   if (level <= 1) return 8;
-  return Math.min(160, 16 + (level - 1) * 24);
+  return Math.min(320, 28 + (level - 1) * 52);
 }
 
 export interface TrophyNotification {
@@ -47,14 +47,28 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
   const rng = new PRNG(randomSeed32());
   const picked: string[] = [];
 
-  // Slot 1: Guaranteed Dedicated AI Pack (China AI / US AI / AI Research / China AI Research / Global AI)
-  picked.push(rng.pick(AI_PACK_IDS));
+  // Slots 1 & 2: Guaranteed 2 distinct Dedicated AI Packs (China AI / US AI / AI Research / China AI Research / Global AI)
+  const aiPool = [...AI_PACK_IDS];
+  for (let k = 0; k < 2 && aiPool.length > 0; k++) {
+    const idx = rng.int(0, aiPool.length - 1);
+    picked.push(aiPool.splice(idx, 1)[0]);
+  }
 
-  // Slot 2: Guaranteed AI-Rich 100B Pack (Modern / China / Americas / Genius / Gold / Legends)
+  // Slots 3 & 4: Guaranteed 2 distinct AI-Rich 100B Packs (Modern / China / Americas / Genius / Gold / Legends)
   const richPool = AI_RICH_100B_PACK_IDS.filter((id) => !picked.includes(id));
-  if (richPool.length) picked.push(rng.pick(richPool));
+  for (let k = 0; k < 2 && richPool.length > 0; k++) {
+    const idx = rng.int(0, richPool.length - 1);
+    picked.push(richPool.splice(idx, 1)[0]);
+  }
 
-  // Slot 3: Remaining full market pool (world history + AI + special)
+  // Slot 5: 65% chance of a 3rd Dedicated AI Pack, else AI-rich 100B pack
+  if (rng.next() < 0.65 && aiPool.length > 0) {
+    picked.push(aiPool.splice(rng.int(0, aiPool.length - 1), 1)[0]);
+  } else if (richPool.length > 0) {
+    picked.push(richPool.splice(rng.int(0, richPool.length - 1), 1)[0]);
+  }
+
+  // Slot 6: Remaining market pool (classic history / world packs)
   const restPool = MARKET_SHELF_POOL.filter((id) => !picked.includes(id));
   while (picked.length < MARKET_SHELF_SIZE && restPool.length > 0) {
     const idx = rng.int(0, restPool.length - 1);
@@ -73,7 +87,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 10,
+    version: 11,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -188,6 +202,15 @@ class GameStore {
       // Migration v9 -> v10: refresh Market shelf immediately to showcase the expanded AI Pack lineup
       if ((parsed.version || 1) < 10) {
         merged.version = 10;
+        merged.market = {
+          ...merged.market,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
+      }
+      // Migration v10 -> v11: expand shelf to 6 AI-rich slots with faster refresh
+      if ((parsed.version || 1) < 11) {
+        merged.version = 11;
         merged.market = {
           ...merged.market,
           shelf: rollShelf(),
@@ -477,9 +500,14 @@ class GameStore {
     const add = (id: string, q: number) => totals.set(id, (totals.get(id) || 0) + q);
 
     for (let i = 0; i < actualCount; i++) {
-      // Disciplined 3-min pacing: each Level Chest grants 1 Basic Pack + 1 Special Pack
-      add('basic_1', 1);
+      // Generous chest rewards tailored for batch open-all:
+      // 2-3 Basic Packs + 1 guaranteed Dedicated AI Pack + 1-2 curated packs (high AI share)
+      add('basic_1', rng.int(2, 3));
+      add(rng.pick(AI_PACK_IDS), 1);
       add(rng.pick(CHEST_REWARD_POOL), 1);
+      if (rng.next() < 0.6) {
+        add(rng.pick(CHEST_REWARD_POOL), 1);
+      }
     }
 
     const rewards = Array.from(totals.entries()).map(([packId, qty]) => ({ packId, qty }));
@@ -533,7 +561,10 @@ class GameStore {
     const slot = this.state.market.shelf[index];
     if (!slot || slot.claimed) return false;
     slot.claimed = true;
-    this.addPack(slot.packId, 1);
+    const pdef = PACK_BY_ID[slot.packId];
+    // Single-card packs (Gold/Legends/Super Rare) grant ×2 on shelf so you get more cards & batch-open fun!
+    const grantQty = pdef && pdef.count === 1 ? 2 : 1;
+    this.addPack(slot.packId, grantQty);
     this.state.stats.marketClaims += 1;
     this.evaluateTrophies();
     this.save();
