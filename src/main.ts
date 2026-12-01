@@ -42,7 +42,8 @@ class App {
   private revealDeck: CardRecord[] = [];
   private revealIndex = 0;
   private tenPullCards: CardRecord[] | null = null;
-  private tenPullSource: 'basic10' | 'mega10' | 'ai10' | 'batchAll' = 'basic10';
+  private tenPullSource: 'basic10' | 'pack10' | 'batchAll' = 'basic10';
+  private tenPullPackId = 'basic_1';
   private batchTitle: string | null = null;
   private isTearing = false;
   private trayScrollLeft = 0;
@@ -357,11 +358,9 @@ class App {
       const canPullAgain =
         this.tenPullSource === 'batchAll'
           ? false
-          : this.tenPullSource === 'ai10'
-            ? store.getPackCount('ai_summit_10') > 0
-            : this.tenPullSource === 'mega10'
-              ? store.getPackCount('mega_rare_10') > 0
-              : store.state.basicPacks >= 10;
+          : this.tenPullSource === 'pack10'
+            ? store.getPackCount(this.tenPullPackId) > 0
+            : store.state.basicPacks >= 10;
 
       const stageEl = buildTenPullStage(this.tenPullCards, lang, {
         canPullAgain,
@@ -370,12 +369,10 @@ class App {
         onPullAgain: () => {
           this.tenPullCards = null;
           this.batchTitle = null;
-          if (this.tenPullSource === 'ai10' && store.getPackCount('ai_summit_10') > 0) {
-            this.launchTenPull('ai10');
-          } else if (this.tenPullSource === 'mega10' && store.getPackCount('mega_rare_10') > 0) {
-            this.launchTenPull('mega10');
+          if (this.tenPullSource === 'pack10' && store.getPackCount(this.tenPullPackId) > 0) {
+            this.launchTenPullPack(this.tenPullPackId);
           } else if (store.state.basicPacks >= 10) {
-            this.launchTenPull('basic10');
+            this.launchTenPullBasic();
           } else {
             this.render();
           }
@@ -873,8 +870,11 @@ class App {
         if (bestRarity === 'SR' || bestRarity === 'SSR' || bestRarity === 'UR') {
           await playRarityCinematic(bestRarity, store.state.lang);
         }
+        const pdef = PACK_BY_ID[packId];
         this.isTearing = false;
-        this.tenPullSource = packId === 'ai_summit_10' ? 'ai10' : 'mega10';
+        this.tenPullSource = 'pack10';
+        this.tenPullPackId = packId;
+        this.batchTitle = pdef ? `${pdef.name[store.state.lang]} (×10)` : null;
         this.tenPullCards = cards;
         this.render();
       } else {
@@ -892,19 +892,18 @@ class App {
     }, 480);
   }
 
-  private performTenPullWithRip(pileWrap: HTMLElement, source: 'basic10' | 'mega10') {
+  private performTenPullWithRip(pileWrap: HTMLElement, source: 'basic10') {
     if (this.isTearing) return;
     this.isTearing = true;
 
-    const cards =
-      source === 'mega10' ? store.openPack('mega_rare_10') : store.openTenBasicPacks();
+    const cards = store.openTenBasicPacks();
     if (!cards || cards.length === 0) {
       this.isTearing = false;
       return;
     }
 
     const bestRarity = this.getHighestRarity(cards);
-    this.renderRipVisual(pileWrap, source === 'mega10' ? 'mega_rare_10' : 'basic_1', bestRarity);
+    this.renderRipVisual(pileWrap, 'basic_1', bestRarity);
 
     setTimeout(async () => {
       if (bestRarity === 'SR' || bestRarity === 'SSR' || bestRarity === 'UR') {
@@ -912,6 +911,7 @@ class App {
       }
       this.isTearing = false;
       this.tenPullSource = source;
+      this.tenPullPackId = 'basic_1';
       this.batchTitle = null;
       this.tenPullCards = cards;
       this.render();
@@ -947,13 +947,8 @@ class App {
     }, 480);
   }
 
-  private async launchTenPull(source: 'basic10' | 'mega10' | 'ai10') {
-    const cards =
-      source === 'ai10'
-        ? store.openPack('ai_summit_10')
-        : source === 'mega10'
-          ? store.openPack('mega_rare_10')
-          : store.openTenBasicPacks();
+  private async launchTenPullBasic() {
+    const cards = store.openTenBasicPacks();
     if (!cards || cards.length === 0) {
       this.render();
       return;
@@ -963,7 +958,28 @@ class App {
     if (bestRarity === 'SR' || bestRarity === 'SSR' || bestRarity === 'UR') {
       await playRarityCinematic(bestRarity, store.state.lang);
     }
-    this.tenPullSource = source;
+    this.tenPullSource = 'basic10';
+    this.tenPullPackId = 'basic_1';
+    this.batchTitle = null;
+    this.tenPullCards = cards;
+    this.render();
+  }
+
+  private async launchTenPullPack(packId: string) {
+    const cards = store.openPack(packId);
+    if (!cards || cards.length === 0) {
+      this.render();
+      return;
+    }
+    const pdef = PACK_BY_ID[packId];
+    const bestRarity = this.getHighestRarity(cards);
+    sound.playTear();
+    if (bestRarity === 'SR' || bestRarity === 'SSR' || bestRarity === 'UR') {
+      await playRarityCinematic(bestRarity, store.state.lang);
+    }
+    this.tenPullSource = 'pack10';
+    this.tenPullPackId = packId;
+    this.batchTitle = pdef ? `${pdef.name[store.state.lang]} (×10)` : null;
     this.tenPullCards = cards;
     this.render();
   }
