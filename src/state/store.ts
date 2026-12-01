@@ -1,0 +1,534 @@
+import { CardRecord, Lang, SaveState } from '../types';
+import { CHEST_REWARD_POOL, MARKET_SHELF_POOL, PACK_BY_ID } from '../data/packs';
+import { TROPHIES } from '../data/trophies';
+import { openPackCards, RARITY_EXP, rarityIndex } from '../engine/generator';
+import { PRNG, randomSeed32 } from '../engine/prng';
+import { sound } from '../engine/sound';
+
+const STORAGE_KEY = 'cards100b_save_v1';
+export const EXP_PER_LEVEL = 10;
+export const BASIC_COOLDOWN_MS = 5 * 60 * 1000;
+export const SHELF_RESET_MS = 15 * 60 * 1000;
+export const MAX_DAILY_GIFTS = 3;
+
+export interface TrophyNotification {
+  trophyId: string;
+  tierTarget: number;
+  expReward: number;
+}
+
+function todayStr(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+const AI_PACK_IDS = ['china_ai_5', 'us_ai_5', 'ai_summit_10'] as const;
+const NON_AI_SHELF_POOL = MARKET_SHELF_POOL.filter(
+  (id) => !(AI_PACK_IDS as readonly string[]).includes(id),
+);
+const NON_AI_CHEST_POOL = CHEST_REWARD_POOL.filter(
+  (id) => !(AI_PACK_IDS as readonly string[]).includes(id),
+);
+
+function rollShelf(): { packId: string; claimed: boolean }[] {
+  const rng = new PRNG(randomSeed32());
+  const picked: string[] = [];
+
+  // Guarantee at least 2 of 6 slots (>= 33.3%) are AI-industry packs, with chance for a 3rd (~38% avg)
+  const aiPool = [...AI_PACK_IDS];
+  const aiCount = rng.next() < 0.3 ? 3 : 2;
+  for (let i = 0; i < aiCount && aiPool.length > 0; i++) {
+    const idx = rng.int(0, aiPool.length - 1);
+    picked.push(aiPool.splice(idx, 1)[0]);
+  }
+
+  const restPool = [...NON_AI_SHELF_POOL];
+  while (picked.length < 6 && restPool.length > 0) {
+    const idx = rng.int(0, restPool.length - 1);
+    picked.push(restPool.splice(idx, 1)[0]);
+  }
+
+  // Fisher-Yates shuffle so AI packs distribute naturally across the 6 slots
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked.map((packId) => ({ packId, claimed: false }));
+}
+
+function createInitialState(): SaveState {
+  const now = Date.now();
+  return {
+    version: 6,
+    lang: 'zh',
+    soundEnabled: true,
+    level: 1,
+    exp: 0,
+    pendingChests: 0,
+    totalOpened: 0,
+    basicPacks: 10,
+    inventory: {
+      tangfeihu_exclusive_1: 1,
+      ailing_exclusive_1: 1,
+      yinqi_exclusive_1: 1,
+      ai_summit_10: 2,
+      china_ai_5: 2,
+      us_ai_5: 2,
+      mega_rare_10: 1,
+      china_5: 1,
+      legends_1: 1,
+    },
+    cards: [],
+    favorites: [],
+    market: {
+      milestoneLevel: 10,
+      basicCooldownEnd: 0,
+      shelfResetTime: now + SHELF_RESET_MS,
+      shelf: rollShelf(),
+    },
+    gifts: {
+      date: todayStr(),
+      claimedToday: 0,
+    },
+    streaks: {
+      hotStreak: 0,
+      maxHotStreak: 0,
+      coldStreak: 0,
+      maxColdStreak: 0,
+      lastOpenDate: '',
+      dailyStreak: 0,
+      maxDailyStreak: 0,
+    },
+    stats: {
+      packKindsOpened: [],
+      rarePackOpened: 0,
+      goldPackOpened: 0,
+      tenPackOpened: 0,
+      doubleSrPack: 0,
+      pastLives: 0,
+      namesakes: 0,
+      marketClaims: 0,
+      shares: 0,
+      giftsClaimed: 0,
+      nightOwl: 0,
+      earlyBird: 0,
+    },
+    trophyTiers: {},
+  };
+}
+
+class GameStore {
+  public state: SaveState;
+  private listeners = new Set<() => void>();
+  public pendingNotifications: TrophyNotification[] = [];
+
+  constructor() {
+    this.state = this.load();
+    sound.enabled = this.state.soundEnabled;
+    this.tickTimers();
+  }
+
+  private load(): SaveState {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return createInitialState();
+      const parsed = JSON.parse(raw) as Partial<SaveState>;
+      const base = createInitialState();
+      const merged: SaveState = {
+        ...base,
+        ...parsed,
+        market: { ...base.market, ...(parsed.market || {}) },
+        gifts: { ...base.gifts, ...(parsed.gifts || {}) },
+        streaks: { ...base.streaks, ...(parsed.streaks || {}) },
+        stats: { ...base.stats, ...(parsed.stats || {}) },
+      };
+      // Smooth migration v1 -> v2: grant the new 2022+ China & US AI packs to existing players
+      if ((parsed.version || 1) < 2) {
+        merged.version = 2;
+        merged.inventory = { ...merged.inventory };
+        merged.inventory.ai_summit_10 = (merged.inventory.ai_summit_10 || 0) + 2;
+        merged.inventory.china_ai_5 = (merged.inventory.china_ai_5 || 0) + 2;
+        merged.inventory.us_ai_5 = (merged.inventory.us_ai_5 || 0) + 2;
+      }
+      // Private migration v2 -> v3: issue the 1-of-1 Yin Qi Exclusive Pack directly to the user
+      if ((parsed.version || 1) < 3) {
+        merged.version = 3;
+        merged.inventory = {
+          yinqi_exclusive_1: 1,
+          ...merged.inventory,
+        };
+      }
+      // Private migration v3 -> v4: issue the 1-of-1 UR Ailing Xiaolang Exclusive Pack
+      if ((parsed.version || 1) < 4) {
+        merged.version = 4;
+        merged.inventory = {
+          ailing_exclusive_1: 1,
+          ...merged.inventory,
+        };
+      }
+      // Migration v4 -> v5: immediately refresh Market shelf with boosted (>=33.3%) AI packs
+      if ((parsed.version || 1) < 5) {
+        merged.version = 5;
+        merged.market = {
+          ...merged.market,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
+      }
+      // Private migration v5 -> v6: issue the 1-of-1 Tang Feihu Exclusive Pack
+      if ((parsed.version || 1) < 6) {
+        merged.version = 6;
+        merged.inventory = {
+          tangfeihu_exclusive_1: 1,
+          ...merged.inventory,
+        };
+      }
+      return merged;
+    } catch {
+      return createInitialState();
+    }
+  }
+
+  public save() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+    } catch {
+      // Storage quota fallback
+    }
+    this.emit();
+  }
+
+  public subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    for (const fn of this.listeners) fn();
+  }
+
+  public setLang(lang: Lang) {
+    this.state.lang = lang;
+    this.save();
+  }
+
+  public toggleSound() {
+    this.state.soundEnabled = !this.state.soundEnabled;
+    sound.enabled = this.state.soundEnabled;
+    this.save();
+  }
+
+  public resetAll() {
+    this.state = createInitialState();
+    sound.enabled = this.state.soundEnabled;
+    this.save();
+  }
+
+  public tickTimers(): boolean {
+    let changed = false;
+    const now = Date.now();
+    if (now >= this.state.market.shelfResetTime || this.state.market.shelf.length < 6) {
+      this.state.market.shelf = rollShelf();
+      this.state.market.shelfResetTime = now + SHELF_RESET_MS;
+      changed = true;
+    }
+    const today = todayStr();
+    if (this.state.gifts.date !== today) {
+      this.state.gifts.date = today;
+      this.state.gifts.claimedToday = 0;
+      changed = true;
+    }
+    if (changed) this.save();
+    return changed;
+  }
+
+  public addExp(amount: number) {
+    if (amount <= 0) return;
+    this.state.exp += amount;
+    while (this.state.exp >= EXP_PER_LEVEL) {
+      this.state.exp -= EXP_PER_LEVEL;
+      this.state.level += 1;
+      this.state.pendingChests += 1;
+    }
+  }
+
+  public getPackCount(packId: string): number {
+    if (packId === 'basic_1') return this.state.basicPacks;
+    return this.state.inventory[packId] || 0;
+  }
+
+  public addPack(packId: string, qty = 1) {
+    if (packId === 'basic_1') {
+      this.state.basicPacks += qty;
+    } else {
+      this.state.inventory[packId] = (this.state.inventory[packId] || 0) + qty;
+    }
+  }
+
+  public consumePack(packId: string): boolean {
+    if (packId === 'basic_1') {
+      if (this.state.basicPacks <= 0) return false;
+      this.state.basicPacks -= 1;
+      return true;
+    }
+    const cur = this.state.inventory[packId] || 0;
+    if (cur <= 0) return false;
+    if (cur === 1) delete this.state.inventory[packId];
+    else this.state.inventory[packId] = cur - 1;
+    return true;
+  }
+
+  public openPack(packId: string, customName?: string): CardRecord[] | null {
+    if (!this.consumePack(packId)) return null;
+    const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
+    const drawn = openPackCards(packId, this.state.level, customName);
+
+    // Prepend newest cards
+    for (const c of drawn) {
+      this.state.cards.unshift(c);
+      this.addExp(RARITY_EXP[c.rarity]);
+    }
+
+    this.state.totalOpened += 1;
+    if (!this.state.stats.packKindsOpened.includes(packId)) {
+      this.state.stats.packKindsOpened.push(packId);
+    }
+    if (pack.isRareType) this.state.stats.rarePackOpened += 1;
+    if (pack.isGold) this.state.stats.goldPackOpened += 1;
+    if (pack.count >= 10) this.state.stats.tenPackOpened += 1;
+    if (pack.specialPrompt === 'past_life') this.state.stats.pastLives += 1;
+    if (pack.specialPrompt === 'namesake') this.state.stats.namesakes += 1;
+
+    const srPlusCount = drawn.filter((c) => rarityIndex(c.rarity) >= 2).length;
+    if (srPlusCount >= 2) this.state.stats.doubleSrPack += 1;
+
+    const hasRPlus = drawn.some((c) => rarityIndex(c.rarity) >= 1);
+    if (hasRPlus) {
+      this.state.streaks.hotStreak += 1;
+      this.state.streaks.coldStreak = 0;
+      if (this.state.streaks.hotStreak > this.state.streaks.maxHotStreak) {
+        this.state.streaks.maxHotStreak = this.state.streaks.hotStreak;
+      }
+    } else {
+      this.state.streaks.coldStreak += 1;
+      this.state.streaks.hotStreak = 0;
+      if (this.state.streaks.coldStreak > this.state.streaks.maxColdStreak) {
+        this.state.streaks.maxColdStreak = this.state.streaks.coldStreak;
+      }
+    }
+
+    const hour = new Date().getHours();
+    if (hour >= 0 && hour < 5) this.state.stats.nightOwl += 1;
+    if (hour >= 5 && hour < 8) this.state.stats.earlyBird += 1;
+
+    this.evaluateTrophies();
+    this.save();
+    return drawn;
+  }
+
+  /**
+   * Opens 10 Basic Packs simultaneously as a 2x5 Ten-Pull (guarantees at least 1 R+).
+   */
+  public openTenBasicPacks(): CardRecord[] | null {
+    if (this.state.basicPacks < 10) return null;
+    this.state.basicPacks -= 10;
+
+    // Roll 9 standard basic pulls + 1 guaranteed R+ slot
+    const drawn: CardRecord[] = [];
+    for (let i = 0; i < 9; i++) {
+      drawn.push(...openPackCards('basic_1', this.state.level));
+    }
+    const tenthPool = openPackCards('mega_rare_10', this.state.level);
+    drawn.push(tenthPool[tenthPool.length - 1]);
+
+    for (const c of drawn) {
+      this.state.cards.unshift(c);
+      this.addExp(RARITY_EXP[c.rarity]);
+    }
+
+    this.state.totalOpened += 10;
+    this.state.stats.tenPackOpened += 1;
+    if (!this.state.stats.packKindsOpened.includes('basic_1')) {
+      this.state.stats.packKindsOpened.push('basic_1');
+    }
+
+    const srPlusCount = drawn.filter((c) => rarityIndex(c.rarity) >= 2).length;
+    if (srPlusCount >= 2) this.state.stats.doubleSrPack += 1;
+
+    this.state.streaks.hotStreak += 1;
+    this.state.streaks.coldStreak = 0;
+    if (this.state.streaks.hotStreak > this.state.streaks.maxHotStreak) {
+      this.state.streaks.maxHotStreak = this.state.streaks.hotStreak;
+    }
+
+    const hour = new Date().getHours();
+    if (hour >= 0 && hour < 5) this.state.stats.nightOwl += 1;
+    if (hour >= 5 && hour < 8) this.state.stats.earlyBird += 1;
+
+    this.evaluateTrophies();
+    this.save();
+    return drawn;
+  }
+
+  /**
+   * Rolls rewards for `count` pending chests WITHOUT immediately mutating inventory
+   * until the player finishes the chest animation and clicks "Claim Packs".
+   */
+  public rollChestRewards(count = 1): { actualCount: number; rewards: { packId: string; qty: number }[] } | null {
+    const actualCount = Math.min(count, this.state.pendingChests);
+    if (actualCount <= 0) return null;
+
+    const rng = new PRNG(randomSeed32());
+    const totals = new Map<string, number>();
+    const add = (id: string, q: number) => totals.set(id, (totals.get(id) || 0) + q);
+
+    const pickChestSpecialPack = (): string => {
+      // 40% direct probability to drop an AI-industry pack (exceeds >=30% requirement)
+      if (rng.next() < 0.4) {
+        return rng.pick(AI_PACK_IDS);
+      }
+      return rng.pick(NON_AI_CHEST_POOL);
+    };
+
+    for (let i = 0; i < actualCount; i++) {
+      add('basic_1', rng.int(2, 4));
+      add(pickChestSpecialPack(), 1);
+      if (rng.next() < 0.45) {
+        add(pickChestSpecialPack(), 1);
+      }
+    }
+
+    const rewards = Array.from(totals.entries()).map(([packId, qty]) => ({ packId, qty }));
+    return { actualCount, rewards };
+  }
+
+  public commitChestClaim(actualCount: number, rewards: { packId: string; qty: number }[]): boolean {
+    if (actualCount <= 0 || this.state.pendingChests < actualCount) return false;
+    this.state.pendingChests -= actualCount;
+    for (const r of rewards) {
+      this.addPack(r.packId, r.qty);
+    }
+    this.save();
+    return true;
+  }
+
+  public toggleFavorite(cardId: string) {
+    const idx = this.state.favorites.indexOf(cardId);
+    if (idx >= 0) this.state.favorites.splice(idx, 1);
+    else this.state.favorites.push(cardId);
+    this.evaluateTrophies();
+    this.save();
+  }
+
+  public isFavorite(cardId: string): boolean {
+    return this.state.favorites.includes(cardId);
+  }
+
+  public claimMarketBasic(): boolean {
+    const now = Date.now();
+    if (now < this.state.market.basicCooldownEnd) return false;
+    this.addPack('basic_1', 5);
+    this.state.market.basicCooldownEnd = now + BASIC_COOLDOWN_MS;
+    this.state.stats.marketClaims += 1;
+    this.evaluateTrophies();
+    this.save();
+    return true;
+  }
+
+  public claimMarketMilestone(): boolean {
+    if (this.state.level < this.state.market.milestoneLevel) return false;
+    this.addPack('golden_legends_1', 1);
+    this.state.market.milestoneLevel *= 2;
+    this.state.stats.marketClaims += 1;
+    this.evaluateTrophies();
+    this.save();
+    return true;
+  }
+
+  public claimMarketShelf(index: number): boolean {
+    const slot = this.state.market.shelf[index];
+    if (!slot || slot.claimed) return false;
+    slot.claimed = true;
+    this.addPack(slot.packId, 1);
+    this.state.stats.marketClaims += 1;
+    this.evaluateTrophies();
+    this.save();
+    return true;
+  }
+
+  public getMarketUnclaimedCount(): number {
+    if (this.state.level < 2) return 0;
+    let count = 0;
+    const now = Date.now();
+    if (now >= this.state.market.basicCooldownEnd) count += 1;
+    if (this.state.level >= this.state.market.milestoneLevel) count += 1;
+    for (const s of this.state.market.shelf) {
+      if (!s.claimed) count += 1;
+    }
+    return count;
+  }
+
+  public recordShare() {
+    this.state.stats.shares += 1;
+    this.evaluateTrophies();
+    this.save();
+  }
+
+  public claimGiftCard(card: CardRecord): 'ok' | 'limit' | 'duplicate' {
+    this.tickTimers();
+    if (this.state.gifts.claimedToday >= MAX_DAILY_GIFTS) return 'limit';
+    const exists = this.state.cards.some(
+      (c) =>
+        (card.isLegend && c.isLegend && c.legendId === card.legendId) ||
+        (!card.isLegend && c.no === card.no && c.seed === card.seed),
+    );
+    if (exists) return 'duplicate';
+
+    this.state.cards.unshift({ ...card, obtainedAt: Date.now(), packId: 'gift' });
+    this.state.gifts.claimedToday += 1;
+    this.state.stats.giftsClaimed += 1;
+    this.addExp(RARITY_EXP[card.rarity]);
+    this.evaluateTrophies();
+    this.save();
+    return 'ok';
+  }
+
+  public evaluateTrophies() {
+    // Re-run in case trophy EXP triggers level trophy
+    let unlockedAny = true;
+    let guard = 0;
+    while (unlockedAny && guard < 4) {
+      unlockedAny = false;
+      guard++;
+      for (const trophy of TROPHIES) {
+        const val = trophy.getValue(this.state);
+        const curTier = this.state.trophyTiers[trophy.id] || 0;
+        for (let i = curTier; i < trophy.tiers.length; i++) {
+          if (val >= trophy.tiers[i]) {
+            this.state.trophyTiers[trophy.id] = i + 1;
+            const reward = trophy.expRewards[i] || 1;
+            this.addExp(reward);
+            this.pendingNotifications.push({
+              trophyId: trophy.id,
+              tierTarget: trophy.tiers[i],
+              expReward: reward,
+            });
+            unlockedAny = true;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  public popNotification(): TrophyNotification | undefined {
+    return this.pendingNotifications.shift();
+  }
+
+  public getUnlockedTrophyPipCount(): number {
+    return Object.values(this.state.trophyTiers).reduce((a, b) => a + b, 0);
+  }
+}
+
+export const store = new GameStore();

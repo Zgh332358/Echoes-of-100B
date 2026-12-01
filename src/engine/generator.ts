@@ -1,0 +1,526 @@
+import {
+  CardRecord,
+  EraId,
+  LegendDef,
+  Rarity,
+  RegionId,
+  StatKey,
+  TalentInstance,
+} from '../types';
+import { ERA_BY_ID, ERAS, pickPolityForYear, REGION_BY_ID, REGIONS } from '../data/demography';
+import { generatePersonName } from '../data/names';
+import { JOBS, LEGENDS, TALENT_BY_ID, TALENTS, WISHES } from '../data/content';
+import { ALL_AI_PEOPLE, CHINA_AI_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
+import { PACK_BY_ID } from '../data/packs';
+import { hashString32, PRNG, randomSeed32 } from './prng';
+
+/** Unified registry of all curated historical legends + 400 China/US AI people (2022-2026) */
+export const ALL_CURATED_CHARACTERS: LegendDef[] = [...LEGENDS, ...ALL_AI_PEOPLE];
+
+export const TOTAL_HUMANS = 100_000_000_000;
+export const RARITIES: Rarity[] = ['N', 'R', 'SR', 'SSR', 'UR'];
+export const STAT_KEYS: StatKey[] = ['body', 'mind', 'joy', 'fame', 'luck', 'looks'];
+
+export const RARITY_EXP: Record<Rarity, number> = {
+  N: 1,
+  R: 2,
+  SR: 5,
+  SSR: 10,
+  UR: 20,
+};
+
+export function rarityIndex(r: Rarity): number {
+  return RARITIES.indexOf(r);
+}
+
+/**
+ * Fitted to 100bcards.com empirical Lv 1 -> Lv 21+ drop rate progression.
+ * Lv 1: N 79.33%, R 19.83%, SR 0.79%, SSR 0.0397%, UR 0.0020%
+ * Lv 21: N 70.32%, R 26.65%, SR 2.80%, SSR 0.212%, UR 0.016%
+ */
+export function getDropRates(level: number): Record<Rarity, number> {
+  const d = Math.max(0, level - 1);
+  const wN = 1.0;
+  const wR = 0.25 * (1 + 0.0258 * d);
+  const wSR = 0.01 * (1 + 0.149 * d);
+  const wSSR = 0.0005 * (1 + 0.201 * d + 0.0021 * d * d);
+  const wUR = 0.000025 * (1 + 0.255 * d + 0.0052 * d * d);
+  const sum = wN + wR + wSR + wSSR + wUR;
+  return {
+    N: wN / sum,
+    R: wR / sum,
+    SR: wSR / sum,
+    SSR: wSSR / sum,
+    UR: wUR / sum,
+  };
+}
+
+export function getStatRarity(value: number): Rarity {
+  if (value >= 156) return 'UR';
+  if (value >= 136) return 'SSR';
+  if (value >= 116) return 'SR';
+  if (value > 100) return 'R';
+  return 'N';
+}
+
+export function getStatGlobalRank(value: number): { rank: number; percentile: string; extraordinary: boolean } {
+  if (value <= 100) {
+    const pct = Math.min(99.99, Math.max(0.05, value + 0.25));
+    const rank = Math.max(1, Math.floor(TOTAL_HUMANS * (1 - pct / 100)));
+    return { rank, percentile: pct.toFixed(2), extraordinary: false };
+  }
+  const over = value - 100;
+  const rank = Math.max(1, Math.floor(TOTAL_HUMANS * 0.005 * Math.exp(-0.175 * over)));
+  const pct = Math.min(99.999999, (1 - rank / TOTAL_HUMANS) * 100);
+  return { rank, percentile: pct.toFixed(4), extraordinary: true };
+}
+
+export function getLifespanGlobalRank(months: number): { rank: number; percentile: string } {
+  const years = months / 12;
+  // Historical cumulative lifespan CDF across all 100B humans (~30% under 5, median ~28y, top 1% ~86y, top 0.01% ~100y)
+  let cdf: number;
+  if (years < 5) {
+    cdf = 0.30 * (years / 5);
+  } else if (years < 30) {
+    cdf = 0.30 + 0.24 * ((years - 5) / 25);
+  } else if (years < 65) {
+    cdf = 0.54 + 0.32 * ((years - 30) / 35);
+  } else if (years < 85) {
+    cdf = 0.86 + 0.125 * ((years - 65) / 20);
+  } else {
+    cdf = 0.985 + 0.01499 * (1 - Math.exp(-(years - 85) / 8.5));
+  }
+  cdf = Math.min(0.99999995, Math.max(0.0005, cdf));
+  const rank = Math.max(1, Math.floor(TOTAL_HUMANS * (1 - cdf)));
+  return { rank, percentile: (cdf * 100).toFixed(2) };
+}
+
+export function formatNo(no: number): string {
+  return String(Math.max(1, Math.min(TOTAL_HUMANS, Math.floor(no)))).padStart(11, '0');
+}
+
+function rollRarity(rng: PRNG, level: number, minRarity?: Rarity): Rarity {
+  const rates = getDropRates(level);
+  const minIdx = minRarity ? rarityIndex(minRarity) : 0;
+  const entries = RARITIES.filter((_, idx) => idx >= minIdx).map((r) => ({
+    item: r,
+    weight: rates[r],
+  }));
+  return rng.pickWeighted(entries);
+}
+
+function sampleEra(rng: PRNG, eraFilter?: EraId): EraId {
+  if (eraFilter) return eraFilter;
+  const entries = ERAS.map((e) => ({
+    item: e.id,
+    weight: e.noEnd - e.noStart + 1,
+  }));
+  return rng.pickWeighted(entries);
+}
+
+function sampleRegionForEra(rng: PRNG, eraId: EraId, regionFilter?: RegionId): RegionId {
+  if (regionFilter) return regionFilter;
+  const era = ERA_BY_ID[eraId];
+  const entries = Object.entries(era.regionWeights).map(([id, weight]) => ({
+    item: id as RegionId,
+    weight: weight ?? 1,
+  }));
+  return rng.pickWeighted(entries);
+}
+
+function buildLegendCard(legend: LegendDef, seed: number, packId: string): CardRecord {
+  const rng = new PRNG(seed);
+  const talents: TalentInstance[] = legend.talents.map((id) => {
+    const def = TALENT_BY_ID[id];
+    const maxRank = Math.max(5, Math.floor(TOTAL_HUMANS / (def ? def.oneIn : 1000)));
+    const rank = rng.int(1, Math.min(maxRank, 500));
+    return { id, rank };
+  });
+
+  const statVals = Object.values(legend.stats);
+  const avgStat = statVals.reduce((a, b) => a + b, 0) / 6;
+  const rarityBonus: Record<Rarity, number> = { N: 0, R: 8, SR: 18, SSR: 28, UR: 42 };
+  const score = Math.round(avgStat + rarityBonus[legend.rarity]);
+
+  return {
+    id: `L_${legend.id}_${seed.toString(36)}`,
+    no: legend.no,
+    seed,
+    rarity: legend.rarity,
+    score,
+    isLegend: true,
+    legendId: legend.id,
+    nameZh: legend.name.zh,
+    nameEn: legend.name.en,
+    birthYear: legend.birthYear,
+    birthDateZh: legend.birthDateLabel?.zh,
+    birthDateEn: legend.birthDateLabel?.en,
+    drawnYear: legend.birthYear + Math.floor(legend.drawnAgeMonths / 12),
+    region: legend.region,
+    era: legend.era,
+    polityZh: legend.polity.zh,
+    polityEn: legend.polity.en,
+    gender: legend.gender,
+    jobId: legend.id,
+    jobZh: legend.job.zh,
+    jobEn: legend.job.en,
+    drawnAgeMonths: legend.drawnAgeMonths,
+    lifespanMonths: legend.lifespanMonths,
+    wishZh: legend.wish.zh,
+    wishEn: legend.wish.en,
+    stats: { ...legend.stats },
+    talents,
+    prop: legend.prop,
+    obtainedAt: Date.now(),
+    packId,
+  };
+}
+
+export interface DeterministicCardParams {
+  no: number;
+  rarity: Rarity;
+  region: RegionId;
+  era: EraId;
+  seed: number;
+  statBias?: StatKey;
+  packId?: string;
+  specialMode?: 'namesake' | 'past_life';
+  specialOwnerName?: string;
+}
+
+export function reconstructProceduralCard(p: DeterministicCardParams): CardRecord {
+  const rng = new PRNG(p.seed);
+  const eraDef = ERA_BY_ID[p.era];
+  const regDef = REGION_BY_ID[p.region];
+
+  // Birth year derived smoothly from NO within era range
+  const progress = Math.min(
+    1,
+    Math.max(0, (p.no - eraDef.noStart) / Math.max(1, eraDef.noEnd - eraDef.noStart)),
+  );
+  const birthYear = Math.round(eraDef.yearStart + progress * (eraDef.yearEnd - eraDef.yearStart));
+
+  const gender: 'M' | 'F' = rng.next() < 0.505 ? 'M' : 'F';
+  const polity = pickPolityForYear(regDef, p.era, birthYear, (arr) => rng.pick(arr));
+
+  // Lifespan sampling with realistic historical infant mortality + adult bell curve
+  let lifespanMonths: number;
+  if (rng.next() < eraDef.infantMortality) {
+    lifespanMonths = rng.int(1, 58);
+  } else {
+    const rawYears = Math.round(rng.gauss(eraDef.medianAdultAge + 14, 17));
+    const clampedYears = Math.max(6, Math.min(eraDef.maxAge, rawYears));
+    lifespanMonths = clampedYears * 12 + rng.int(0, 11);
+  }
+  // Drawn age within lifespan (slightly biased toward active life when older)
+  const drawnAgeMonths =
+    lifespanMonths <= 12
+      ? rng.int(0, lifespanMonths)
+      : Math.min(lifespanMonths, Math.max(1, Math.floor(rng.next() * lifespanMonths)));
+
+  const drawnYear = Math.min(2026, birthYear + Math.floor(drawnAgeMonths / 12));
+
+  // Name
+  const generatedName = generatePersonName(rng, p.region, p.era, gender);
+  const nameZh = p.specialMode === 'namesake' && p.specialOwnerName ? p.specialOwnerName : generatedName.zh;
+  const nameEn = p.specialMode === 'namesake' && p.specialOwnerName ? p.specialOwnerName : generatedName.en;
+
+  // Job / life stage
+  const ageYears = drawnAgeMonths / 12;
+  let jobId: string;
+  let jobZh: string;
+  let jobEn: string;
+  let prop = 'none';
+  if (ageYears < 1) {
+    jobId = 'infant';
+    jobZh = '婴儿';
+    jobEn = 'Infant';
+  } else if (ageYears < 4) {
+    jobId = 'toddler';
+    jobZh = '幼童';
+    jobEn = 'Toddler';
+  } else if (ageYears < 12) {
+    jobId = 'child';
+    jobZh = '孩童';
+    jobEn = 'Child';
+  } else if (ageYears < 17 && rng.next() < 0.55) {
+    jobId = 'teenager';
+    jobZh = '少年';
+    jobEn = 'Teenager';
+  } else {
+    const validJobs = JOBS.filter((j) => j.eras.includes(p.era));
+    const pickedJob = rng.pick(validJobs.length ? validJobs : JOBS);
+    jobId = pickedJob.id;
+    jobZh = pickedJob.name.zh;
+    jobEn = pickedJob.name.en;
+    prop = pickedJob.prop;
+  }
+
+  // Six attributes (0-100 baseline + rarity breakthroughs >100)
+  const stats: Record<StatKey, number> = {
+    body: rng.int(8, 96),
+    mind: rng.int(8, 96),
+    joy: rng.int(8, 96),
+    fame: rng.int(4, 92),
+    luck: rng.int(8, 96),
+    looks: rng.int(8, 96),
+  };
+
+  if (p.statBias) {
+    stats[p.statBias] = Math.min(132, Math.max(stats[p.statBias] + rng.int(22, 42), 78));
+  }
+
+  const boostCountByRarity: Record<Rarity, number> = { N: 0, R: 1, SR: 2, SSR: 3, UR: 4 };
+  const boostRangeByRarity: Record<Rarity, [number, number]> = {
+    N: [0, 0],
+    R: [102, 118],
+    SR: [114, 136],
+    SSR: [130, 155],
+    UR: [148, 174],
+  };
+
+  const boostCount = boostCountByRarity[p.rarity];
+  if (boostCount > 0) {
+    const keys = [...STAT_KEYS];
+    if (p.statBias) {
+      // prioritize biased stat first
+      const idx = keys.indexOf(p.statBias);
+      if (idx > 0) [keys[0], keys[idx]] = [keys[idx], keys[0]];
+    }
+    for (let i = 0; i < boostCount; i++) {
+      const pickIdx = i === 0 && p.statBias ? 0 : rng.int(i, keys.length - 1);
+      [keys[i], keys[pickIdx]] = [keys[pickIdx], keys[i]];
+      const [lo, hi] = boostRangeByRarity[p.rarity];
+      const decay = i * 7;
+      stats[keys[i]] = Math.max(101, rng.int(Math.max(101, lo - decay), Math.max(106, hi - decay)));
+    }
+    // Slight floor uplift on other stats for high rarities
+    const floor = p.rarity === 'UR' ? 52 : p.rarity === 'SSR' ? 40 : p.rarity === 'SR' ? 28 : 16;
+    for (const k of STAT_KEYS) {
+      if (stats[k] < floor) stats[k] = rng.int(floor, floor + 26);
+    }
+  }
+
+  // Talents
+  const talentCountByRarity: Record<Rarity, [number, number]> = {
+    N: [0, 2],
+    R: [1, 3],
+    SR: [2, 5],
+    SSR: [4, 7],
+    UR: [5, 9],
+  };
+  const [tMin, tMax] = talentCountByRarity[p.rarity];
+  const tCount = rng.int(tMin, tMax);
+  const pickedTalentIds = new Set<string>();
+  const talents: TalentInstance[] = [];
+
+  const maxTalentRarityIdx = rarityIndex(p.rarity);
+  for (let i = 0; i < tCount; i++) {
+    const targetMax = i === 0 ? maxTalentRarityIdx : Math.max(0, maxTalentRarityIdx - rng.int(0, 2));
+    const candidates = TALENTS.filter(
+      (t) =>
+        !pickedTalentIds.has(t.id) &&
+        (i === 0 ? rarityIndex(t.rarity) === targetMax : rarityIndex(t.rarity) <= targetMax),
+    );
+    const pool = candidates.length ? candidates : TALENTS.filter((t) => !pickedTalentIds.has(t.id));
+    if (!pool.length) break;
+    const chosen = rng.pick(pool);
+    pickedTalentIds.add(chosen.id);
+    const maxRank = Math.max(5, Math.floor(TOTAL_HUMANS / chosen.oneIn));
+    const rank = rng.int(1, maxRank);
+    talents.push({ id: chosen.id, rank });
+  }
+  talents.sort((a, b) => rarityIndex(TALENT_BY_ID[b.id].rarity) - rarityIndex(TALENT_BY_ID[a.id].rarity));
+
+  // Wish by age stage
+  let wishZh = '';
+  let wishEn = '';
+  if (drawnAgeMonths >= 10) {
+    const bucket =
+      ageYears < 4
+        ? WISHES.toddler
+        : ageYears < 13
+          ? WISHES.child
+          : ageYears < 20
+            ? WISHES.teen
+            : ageYears < 55
+              ? WISHES.adult
+              : WISHES.elder;
+    const w = rng.pick(bucket);
+    wishZh = w.zh;
+    wishEn = w.en;
+  }
+
+  // Overall score calculation
+  const avgStat = Object.values(stats).reduce((a, b) => a + b, 0) / 6;
+  const overBonus = Object.values(stats).reduce((acc, v) => acc + Math.max(0, v - 100) * 0.45, 0);
+  const talentBonus = talents.reduce((acc, t) => acc + (rarityIndex(TALENT_BY_ID[t.id].rarity) + 1) * 3.5, 0);
+  const rarityFloor: Record<Rarity, number> = { N: 8, R: 72, SR: 112, SSR: 138, UR: 168 };
+  const score = Math.max(rarityFloor[p.rarity], Math.round(avgStat + overBonus + talentBonus));
+
+  return {
+    id: `${formatNo(p.no)}_${p.seed.toString(36)}`,
+    no: p.no,
+    seed: p.seed,
+    rarity: p.rarity,
+    score,
+    isLegend: false,
+    nameZh,
+    nameEn,
+    birthYear,
+    drawnYear,
+    region: p.region,
+    era: p.era,
+    polityZh: polity.name.zh,
+    polityEn: polity.name.en,
+    gender,
+    jobId,
+    jobZh,
+    jobEn,
+    drawnAgeMonths,
+    lifespanMonths,
+    wishZh,
+    wishEn,
+    stats,
+    talents,
+    prop,
+    specialMode: p.specialMode,
+    specialOwnerName: p.specialOwnerName,
+    obtainedAt: Date.now(),
+    packId: p.packId ?? 'basic_1',
+  };
+}
+
+export function reconstructLegendByIndex(legendIdx: number, seed: number, packId = 'gift'): CardRecord | null {
+  const legend = ALL_CURATED_CHARACTERS[legendIdx];
+  if (!legend) return null;
+  return buildLegendCard(legend, seed, packId);
+}
+
+export function getLegendIndex(legendId: string): number {
+  return ALL_CURATED_CHARACTERS.findIndex((l) => l.id === legendId);
+}
+
+export function openPackCards(
+  packId: string,
+  level: number,
+  customName?: string,
+): CardRecord[] {
+  const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
+  const results: CardRecord[] = [];
+  const masterRng = new PRNG(randomSeed32());
+
+  const usedAiIds = new Set<string>();
+
+  for (let i = 0; i < pack.count; i++) {
+    // Private guaranteed single-character pack (e.g., Yin Qi Exclusive Pack)
+    if (pack.guaranteedLegendId) {
+      const target = ALL_CURATED_CHARACTERS.find((c) => c.id === pack.guaranteedLegendId);
+      if (target) {
+        results.push(buildLegendCard(target, randomSeed32(), pack.id));
+        continue;
+      }
+    }
+
+    // 2022-2026 China & US AI Wave Pack (200 CN / 200 US / 400 Combined)
+    if (pack.aiPool) {
+      const fullPool =
+        pack.aiPool === 'cn'
+          ? CHINA_AI_PEOPLE
+          : pack.aiPool === 'us'
+            ? US_AI_PEOPLE
+            : ALL_AI_PEOPLE;
+
+      // Avoid duplicates within the same 5-pull or 10-pull
+      const avail = fullPool.filter((p) => !usedAiIds.has(p.id));
+      const pool = avail.length ? avail : fullPool;
+
+      // Weighted rarity sampling: guarantee at least SR+ on the final slot of 5-pull/10-pull
+      const isGuarantee = i === pack.count - 1;
+      const roll = masterRng.next();
+      const targetRarity: Rarity = isGuarantee
+        ? roll < 0.16
+          ? 'UR'
+          : roll < 0.52
+            ? 'SSR'
+            : 'SR'
+        : roll < 0.06
+          ? 'UR'
+          : roll < 0.24
+            ? 'SSR'
+            : roll < 0.62
+              ? 'SR'
+              : 'R';
+
+      const tierPool = pool.filter((p) => p.rarity === targetRarity);
+      const picked = masterRng.pick(tierPool.length ? tierPool : pool);
+      usedAiIds.add(picked.id);
+      results.push(buildLegendCard(picked, randomSeed32(), pack.id));
+      continue;
+    }
+
+    // Legends-only pack
+    if (pack.legendsOnly) {
+      let pool = LEGENDS;
+      if (pack.legendContinent) {
+        pool = LEGENDS.filter((l) => l.continent === pack.legendContinent);
+      }
+      if (pack.id === 'golden_legends_1') {
+        const urPool = pool.filter((l) => l.rarity === 'UR');
+        if (urPool.length && masterRng.next() < 0.55) {
+          pool = urPool;
+        }
+      }
+      const legend = masterRng.pick(pool);
+      results.push(buildLegendCard(legend, randomSeed32(), pack.id));
+      continue;
+    }
+
+    // Past life deterministic seed from user's entered name
+    let seed = randomSeed32();
+    if (pack.specialPrompt === 'past_life' && customName) {
+      seed = hashString32(`past_life::${customName.trim().toLowerCase()}`);
+    }
+
+    const cardRng = new PRNG(seed);
+    const isGuaranteedSlot = i === pack.count - 1 && pack.guaranteedRarity;
+    const minRarity = isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity;
+    const rarity = rollRarity(cardRng, level, minRarity);
+
+    // On SSR/UR natural pull (non-special), small chance to pull a matching historical legend!
+    if (
+      !pack.specialPrompt &&
+      !pack.regionFilter &&
+      !pack.eraFilter &&
+      (rarity === 'SSR' || rarity === 'UR') &&
+      cardRng.next() < (rarity === 'UR' ? 0.65 : 0.35)
+    ) {
+      const lPool = LEGENDS.filter((l) => l.rarity === rarity);
+      if (lPool.length) {
+        results.push(buildLegendCard(cardRng.pick(lPool), seed, pack.id));
+        continue;
+      }
+    }
+
+    const era = sampleEra(cardRng, pack.eraFilter);
+    const region = sampleRegionForEra(cardRng, era, pack.regionFilter);
+    const eraDef = ERA_BY_ID[era];
+    const span = eraDef.noEnd - eraDef.noStart;
+    const no = Math.floor(eraDef.noStart + cardRng.next() * span);
+
+    const card = reconstructProceduralCard({
+      no,
+      rarity,
+      region,
+      era,
+      seed,
+      statBias: pack.statBias,
+      packId: pack.id,
+      specialMode: pack.specialPrompt,
+      specialOwnerName: customName?.trim() || undefined,
+    });
+    results.push(card);
+  }
+
+  return results;
+}
