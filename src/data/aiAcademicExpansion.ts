@@ -99,6 +99,7 @@ const CN_ACADEMIC_REAL_ROWS: CompactAcademicRow[] = [
   ['cn_ac_zhechen', '陈哲', 'Zhe Chen', 'M', 'SSR', 1996, 2025, '南京大学 / 上海 AI Lab', 'Nanjing Univ / Shanghai AI Lab', 'InternVL', '~2.1K+ 引', '开源多模态视觉基础模型一作', 'palette', ['multimodal_craft', 'scaling_vision', 'ai_architecture']],
   ['cn_ac_yaoweizheng', '郑耀威', 'Yaowei Zheng', 'M', 'SSR', 1998, 2025, '北京航空航天大学', 'Beihang University', 'LLaMA-Factory', '~1.8K+ 引', '全球最流行开源微调框架一作', 'laptop', ['cluster_tamer', 'ai_architecture', 'epoch_voice']],
   ['cn_ac_yihanhu', '胡以涵', 'Yihan Hu', 'M', 'SSR', 1996, 2025, '上海 AI Lab / 武汉大学', 'Shanghai AI Lab', 'UniAD (CVPR Best Paper)', '~1.6K+ 引', '端到端规划智驾最佳论文一作', 'tool', ['embodied_control', 'architect_eye', 'ai_architecture']],
+  ['cn_ac_jianyang', '杨健', 'Jian Yang', 'M', 'UR', 1994, 2026, '北京航空航天大学 / 原 Qwen · M-A-P', 'Beihang University / ex-Qwen · M-A-P', 'Qwen2.5-Coder / OpenCoder / LoopCoder', '~40K+ 总引', '代码大模型与开源生态核心学者', 'laptop', ['ai_architecture', 'scaling_vision', 'agent_orchestrator', 'epoch_voice']],
 ];
 
 // 55 verified US AI Academic Circle First-Authors (>= 700 citations, strictly UR / SSR)
