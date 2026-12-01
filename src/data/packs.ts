@@ -340,8 +340,8 @@ export const PACKS: PackDef[] = [
   },
   {
     id: 'ailing_exclusive_1',
-    name: { zh: 'Ailing小狼专属包', en: 'Ailing Xiaolang UR Pack' },
-    subtitle: { zh: '私享至臻限定 · 100% 必得 UR Ailing小狼', en: 'Private UR Edition · Guaranteed UR Ailing Xiaolang' },
+    name: { zh: '滕爱龄专属包', en: 'Teng Ailing UR Pack' },
+    subtitle: { zh: '私享至臻限定 · 100% 必得 UR 滕爱龄', en: 'Private UR Edition · Guaranteed UR Teng Ailing' },
     category: 'special',
     count: 1,
     primaryColor: '#581c87',

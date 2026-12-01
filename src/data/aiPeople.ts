@@ -243,7 +243,7 @@ const CHINA_REAL_AI: RealAiSeed[] = [
     talents: ['ai_architecture', 'math_vision', 'courage', 'silver_tongue'], prop: 'laptop', fame: 158, mind: 162,
   },
   {
-    id: 'cn_ai_ailing', zh: 'Ailing小狼', en: 'Ailing Xiaolang', gender: 'F', rarity: 'UR',
+    id: 'cn_ai_ailing', zh: '滕爱龄', en: 'Teng Ailing', gender: 'F', rarity: 'UR',
     birthYear: 1993, activeYear: 2025, city: { zh: '上海', en: 'Shanghai' },
     role: { zh: '阶跃星辰开发者生态负责人 · 科技播客主播', en: 'StepFun Dev Ecosystem Lead & Tech Podcaster' },
     wish: { zh: '记录 AI Agent 与开源浪潮的真实瞬间，连接每一位热爱创造的开发者。', en: 'Chronicle the AI Agent & open-source wave and connect builders everywhere.' },

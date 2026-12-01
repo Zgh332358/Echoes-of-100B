@@ -148,6 +148,13 @@ class GameStore {
         delete merged.inventory.ailing_exclusive_1;
         delete merged.inventory.tangfeihu_exclusive_1;
       }
+      // Keep renamed legend display names synced in existing collections
+      for (const c of merged.cards) {
+        if (c.legendId === 'cn_ai_ailing') {
+          c.nameZh = '滕爱龄';
+          c.nameEn = 'Teng Ailing';
+        }
+      }
       return merged;
     } catch {
       return createInitialState();
