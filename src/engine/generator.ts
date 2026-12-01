@@ -10,12 +10,58 @@ import {
 import { ERA_BY_ID, ERAS, pickPolityForYear, REGION_BY_ID, REGIONS } from '../data/demography';
 import { generatePersonName } from '../data/names';
 import { JOBS, LEGENDS, TALENT_BY_ID, TALENTS, WISHES } from '../data/content';
-import { ALL_AI_PEOPLE, CHINA_AI_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
+import { AiLegendDef, ALL_AI_PEOPLE, CHINA_AI_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
 import { PACK_BY_ID } from '../data/packs';
+import { PackDef } from '../types';
 import { hashString32, PRNG, randomSeed32 } from './prng';
 
-/** Unified registry of all curated historical legends + 400 China/US AI people (2022-2026) */
+/** Unified registry of all curated historical legends + 500 AI Practitioners (fits inside 10-bit share code <= 1023) */
 export const ALL_CURATED_CHARACTERS: LegendDef[] = [...LEGENDS, ...ALL_AI_PEOPLE];
+
+/**
+ * Returns all unowned AI practitioners eligible for a given pack & target rarity
+ * strictly respecting the pack's region, era, and continent rules.
+ */
+function getEligibleAiForPack(
+  pack: PackDef,
+  rarity: Rarity,
+  ownedLegendIds: Set<string>,
+): AiLegendDef[] {
+  // AI practitioners only exist in top 3 tiers (SR / SSR / UR); Academic only UR / SSR
+  if (rarity === 'N' || rarity === 'R') return [];
+  if (pack.specialPrompt) return [];
+
+  return ALL_AI_PEOPLE.filter((p) => {
+    if (p.rarity !== rarity) return false;
+    if (ownedLegendIds.has(p.id)) return false;
+    if (pack.regionFilter && p.region !== pack.regionFilter) return false;
+    if (pack.eraFilter && p.era !== pack.eraFilter) return false;
+    if (pack.legendContinent && p.continent !== pack.legendContinent) return false;
+    return true;
+  });
+}
+
+/**
+ * Calibrated integration mix ratio for blending the 500 AI practitioners deeply into 100B packs
+ * whenever a high-rarity slot (SR / SSR / UR) is rolled and the pack's rules allow them.
+ */
+function getAiMixChance(pack: PackDef, rarity: Rarity): number {
+  if (rarity === 'N' || rarity === 'R') return 0;
+  if (pack.eraFilter === 'modern') {
+    return rarity === 'UR' ? 0.72 : rarity === 'SSR' ? 0.65 : 0.55;
+  }
+  if (pack.statBias === 'mind') {
+    return rarity === 'UR' ? 0.62 : rarity === 'SSR' ? 0.56 : 0.5;
+  }
+  if (pack.regionFilter) {
+    return rarity === 'UR' ? 0.55 : rarity === 'SSR' ? 0.5 : 0.45;
+  }
+  if (pack.category === 'rarity') {
+    return rarity === 'UR' ? 0.5 : rarity === 'SSR' ? 0.45 : 0.38;
+  }
+  // Basic packs & 10-pulls: keeps ~97-99% N/R pure historical humanity while making SR+ shine with AI stars
+  return rarity === 'UR' ? 0.48 : rarity === 'SSR' ? 0.42 : 0.34;
+}
 
 export const TOTAL_HUMANS = 100_000_000_000;
 export const RARITIES: Rarity[] = ['N', 'R', 'SR', 'SSR', 'UR'];
@@ -436,7 +482,7 @@ export function openPackCards(
       }
     }
 
-    // 2022-2026 China & US AI Wave Pack (200 CN / 200 US / 400 Combined) — strictly prefer unowned!
+    // Legacy standalone AI pack (retired from Market/Chest; still works if already in inventory)
     if (pack.aiPool) {
       const fullPool =
         pack.aiPool === 'cn'
@@ -446,24 +492,21 @@ export function openPackCards(
             : ALL_AI_PEOPLE;
 
       const unownedPool = fullPool.filter((p) => !ownedLegendIds.has(p.id));
-      // Avoid duplicates across collection AND within current pack; fall back only if all 200/400 are already collected
       const pool = unownedPool.length ? unownedPool : fullPool;
 
       const isGuarantee = i === pack.count - 1;
       const roll = masterRng.next();
       const targetRarity: Rarity = isGuarantee
-        ? roll < 0.16
+        ? roll < 0.22
           ? 'UR'
-          : roll < 0.52
+          : roll < 0.62
             ? 'SSR'
             : 'SR'
-        : roll < 0.06
+        : roll < 0.1
           ? 'UR'
-          : roll < 0.24
+          : roll < 0.38
             ? 'SSR'
-            : roll < 0.62
-              ? 'SR'
-              : 'R';
+            : 'SR';
 
       const tierPool = pool.filter((p) => p.rarity === targetRarity);
       const picked = masterRng.pick(tierPool.length ? tierPool : pool);
@@ -475,14 +518,29 @@ export function openPackCards(
       continue;
     }
 
-    // Legends-only pack — strictly exclude already-owned legends until entire pool is collected!
+    // Legends-only pack — blends Historical Legends (~55%) + eligible SSR/UR AI Pioneers (~45%), strictly unowned first!
     if (pack.legendsOnly) {
-      let basePool = LEGENDS;
-      if (pack.legendContinent) {
-        basePool = LEGENDS.filter((l) => l.continent === pack.legendContinent);
-      }
-      const unowned = basePool.filter((l) => !ownedLegendIds.has(l.id));
-      let pool = unowned.length ? unowned : basePool;
+      const histBase = pack.legendContinent
+        ? LEGENDS.filter((l) => l.continent === pack.legendContinent)
+        : LEGENDS;
+      const aiBase = ALL_AI_PEOPLE.filter(
+        (p) =>
+          (p.rarity === 'SSR' || p.rarity === 'UR') &&
+          (!pack.legendContinent || p.continent === pack.legendContinent),
+      );
+
+      const unownedHist = histBase.filter((l) => !ownedLegendIds.has(l.id));
+      const unownedAi = aiBase.filter((p) => !ownedLegendIds.has(p.id));
+
+      const wantAi =
+        unownedAi.length > 0 &&
+        (unownedHist.length === 0 || masterRng.next() < 0.45);
+
+      let pool: LegendDef[] = wantAi
+        ? unownedAi
+        : unownedHist.length > 0
+          ? unownedHist
+          : [...histBase, ...aiBase];
 
       if (pack.id === 'golden_legends_1') {
         const urPool = pool.filter((l) => l.rarity === 'UR');
@@ -499,7 +557,7 @@ export function openPackCards(
       continue;
     }
 
-    // Standard / Regional / Era / Stat / Identity procedural draw with anti-duplicate retries
+    // Standard / Regional / Era / Stat / Identity procedural draw — deeply integrates eligible SR/SSR/UR AI practitioners!
     const isGuaranteedSlot = i === pack.count - 1 && pack.guaranteedRarity;
     const minRarity = minRarityOverride ?? (isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity);
 
@@ -513,15 +571,38 @@ export function openPackCards(
       const cardRng = new PRNG(seed);
       const rarity = rollRarity(cardRng, level, minRarity);
 
-      // On SSR/UR natural pull (non-special), only pick UNOWNED historical legends!
+      // 1. Deep 100B integration: mix eligible unowned AI practitioners into ANY matching pack on SR / SSR / UR!
+      if (rarity === 'SR' || rarity === 'SSR' || rarity === 'UR') {
+        const aiCandidates = getEligibleAiForPack(pack, rarity, ownedLegendIds);
+        const mixChance = getAiMixChance(pack, rarity);
+        if (aiCandidates.length > 0 && cardRng.next() < mixChance) {
+          // Prefer named public/academic pioneers slightly so memorable figures surface organically
+          const weighted = aiCandidates.map((p) => ({
+            item: p,
+            weight:
+              (p.isPublicFigure ? 2.4 : 1.0) *
+              (pack.statBias === 'mind' && p.aiTrack === 'academic' ? 1.8 : 1.0),
+          }));
+          const pickedAi = cardRng.pickWeighted(weighted);
+          finalCard = buildLegendCard(pickedAi, seed, pack.id);
+          ownedLegendIds.add(pickedAi.id);
+          break;
+        }
+      }
+
+      // 2. Historical Legends on natural SSR/UR pull (matching region/era if any)
       if (
         !pack.specialPrompt &&
-        !pack.regionFilter &&
-        !pack.eraFilter &&
         (rarity === 'SSR' || rarity === 'UR') &&
         cardRng.next() < (rarity === 'UR' ? 0.65 : 0.35)
       ) {
-        const lPool = LEGENDS.filter((l) => l.rarity === rarity && !ownedLegendIds.has(l.id));
+        const lPool = LEGENDS.filter(
+          (l) =>
+            l.rarity === rarity &&
+            !ownedLegendIds.has(l.id) &&
+            (!pack.regionFilter || l.region === pack.regionFilter) &&
+            (!pack.eraFilter || l.era === pack.eraFilter),
+        );
         if (lPool.length) {
           const pickedLegend = cardRng.pick(lPool);
           finalCard = buildLegendCard(pickedLegend, seed, pack.id);

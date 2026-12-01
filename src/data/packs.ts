@@ -243,6 +243,18 @@ export const PACKS: PackDef[] = [
     regionFilter: 'ethiopia',
   },
   {
+    id: 'americas_5',
+    name: { zh: '美洲卡包', en: 'Americas Pack' },
+    subtitle: { zh: '5 张跨越古今的美洲人物（含当代 AI 群星）', en: '5 humans across Americas history (incl. modern AI)' },
+    category: 'regional',
+    count: 5,
+    primaryColor: '#1d4c8c',
+    secondaryColor: '#4c8be0',
+    accentColor: '#e3f2ff',
+    icon: 'star',
+    regionFilter: 'americas',
+  },
+  {
     id: 'rare_indonesia_3',
     name: { zh: '稀有印尼包', en: 'Rare Indonesia Pack' },
     subtitle: { zh: '3 张印尼历史人物，全部 R+', en: '3 Indonesian cards · all R or higher' },
@@ -281,11 +293,23 @@ export const PACKS: PackDef[] = [
     icon: 'castle',
     eraFilter: 'medieval',
   },
-  // 2022-2026 China & US AI Wave Packs (200 CN + 200 US = 400 AI Practitioners)
+  {
+    id: 'modern_3',
+    name: { zh: '现代卡包', en: 'Modern Pack' },
+    subtitle: { zh: '3 张 1951–2026 当代人类（高概率偶遇 AI 从业者）', en: '3 humans from 1951–2026 (incl. AI pioneers)' },
+    category: 'era',
+    count: 3,
+    primaryColor: '#1e4e6e',
+    secondaryColor: '#38bdf8',
+    accentColor: '#e0f7ff',
+    icon: 'chip',
+    eraFilter: 'modern',
+  },
+  // Legacy retired standalone AI packs (0% Market/Chest drop; AI people are now deeply mixed into all matching packs)
   {
     id: 'china_ai_5',
-    name: { zh: '中国 AI 浪潮包', en: 'China AI 2022+ Pack' },
-    subtitle: { zh: '5 张 · 2022 年起 200 位中国 AI 从业者', en: '5 cards · 200 China AI builders (2022–2026)' },
+    name: { zh: '中国 AI 浪潮包', en: 'China AI Pack (Legacy)' },
+    subtitle: { zh: '典藏绝版 · 真实中国 AI 从业者', en: 'Retired Legacy · Verified China AI practitioners' },
     category: 'special',
     count: 5,
     primaryColor: '#8c1d40',
@@ -294,11 +318,12 @@ export const PACKS: PackDef[] = [
     icon: 'chip',
     isRareType: true,
     aiPool: 'cn',
+    exclusivePrivate: true,
   },
   {
     id: 'us_ai_5',
-    name: { zh: '美国 AI 浪潮包', en: 'US AI 2022+ Pack' },
-    subtitle: { zh: '5 张 · 2022 年起 200 位美国 AI 从业者', en: '5 cards · 200 US AI builders (2022–2026)' },
+    name: { zh: '美国 AI 浪潮包', en: 'US AI Pack (Legacy)' },
+    subtitle: { zh: '典藏绝版 · 真实美国 AI 从业者', en: 'Retired Legacy · Verified US AI practitioners' },
     category: 'special',
     count: 5,
     primaryColor: '#163b7a',
@@ -307,11 +332,12 @@ export const PACKS: PackDef[] = [
     icon: 'chip',
     isRareType: true,
     aiPool: 'us',
+    exclusivePrivate: true,
   },
   {
     id: 'ai_summit_10',
-    name: { zh: '中美 AI 十连包', en: 'CN & US AI 10-Pull' },
-    subtitle: { zh: '2×5 十连抽 · 400 位中美 AI 从业者全池', en: '2×5 10-Pull · All 400 CN & US AI builders' },
+    name: { zh: '中美 AI 十连包', en: 'CN & US AI 10-Pull (Legacy)' },
+    subtitle: { zh: '典藏绝版 · 真实中美 AI 群星十连', en: 'Retired Legacy · Verified CN & US AI 10-Pull' },
     category: 'special',
     count: 10,
     primaryColor: '#251a63',
@@ -321,6 +347,7 @@ export const PACKS: PackDef[] = [
     isRareType: true,
     isGold: true,
     aiPool: 'both',
+    exclusivePrivate: true,
   },
   // Private 1-of-1 Exclusive Packs (never appear in Market or Chests)
   {
@@ -406,10 +433,10 @@ export const MARKET_SHELF_POOL = PACKS.filter(
 ).map((p) => p.id);
 
 export const CHEST_REWARD_POOL = [
-  'china_ai_5',
-  'us_ai_5',
-  'ai_summit_10',
   'china_5',
+  'americas_5',
+  'modern_3',
+  'japan_5',
   'japan_5',
   'italy_3',
   'greece_3',

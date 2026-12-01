@@ -22,36 +22,13 @@ function todayStr(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const AI_PACK_IDS = ['china_ai_5', 'us_ai_5', 'ai_summit_10'] as const;
-const NON_AI_SHELF_POOL = MARKET_SHELF_POOL.filter(
-  (id) => !(AI_PACK_IDS as readonly string[]).includes(id),
-);
-const NON_AI_CHEST_POOL = CHEST_REWARD_POOL.filter(
-  (id) => !(AI_PACK_IDS as readonly string[]).includes(id),
-);
-
 function rollShelf(): { packId: string; claimed: boolean }[] {
   const rng = new PRNG(randomSeed32());
+  const pool = [...MARKET_SHELF_POOL];
   const picked: string[] = [];
-
-  // Guarantee at least 2 of 6 slots (>= 33.3%) are AI-industry packs, with chance for a 3rd (~38% avg)
-  const aiPool = [...AI_PACK_IDS];
-  const aiCount = rng.next() < 0.3 ? 3 : 2;
-  for (let i = 0; i < aiCount && aiPool.length > 0; i++) {
-    const idx = rng.int(0, aiPool.length - 1);
-    picked.push(aiPool.splice(idx, 1)[0]);
-  }
-
-  const restPool = [...NON_AI_SHELF_POOL];
-  while (picked.length < 6 && restPool.length > 0) {
-    const idx = rng.int(0, restPool.length - 1);
-    picked.push(restPool.splice(idx, 1)[0]);
-  }
-
-  // Fisher-Yates shuffle so AI packs distribute naturally across the 6 slots
-  for (let i = picked.length - 1; i > 0; i--) {
-    const j = rng.int(0, i);
-    [picked[i], picked[j]] = [picked[j], picked[i]];
+  while (picked.length < 6 && pool.length > 0) {
+    const idx = rng.int(0, pool.length - 1);
+    picked.push(pool.splice(idx, 1)[0]);
   }
   return picked.map((packId) => ({ packId, claimed: false }));
 }
@@ -59,7 +36,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 7,
+    version: 8,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -147,6 +124,15 @@ class GameStore {
         delete merged.inventory.yinqi_exclusive_1;
         delete merged.inventory.ailing_exclusive_1;
         delete merged.inventory.tangfeihu_exclusive_1;
+      }
+      // Migration v7 -> v8: retire standalone AI pack shelf slots & refresh balanced Market shelf
+      if ((parsed.version || 1) < 8) {
+        merged.version = 8;
+        merged.market = {
+          ...merged.market,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
       }
       // Keep renamed legend display names synced in existing collections
       for (const c of merged.cards) {
@@ -367,19 +353,11 @@ class GameStore {
     const totals = new Map<string, number>();
     const add = (id: string, q: number) => totals.set(id, (totals.get(id) || 0) + q);
 
-    const pickChestSpecialPack = (): string => {
-      // 40% direct probability to drop an AI-industry pack (exceeds >=30% requirement)
-      if (rng.next() < 0.4) {
-        return rng.pick(AI_PACK_IDS);
-      }
-      return rng.pick(NON_AI_CHEST_POOL);
-    };
-
     for (let i = 0; i < actualCount; i++) {
       add('basic_1', rng.int(2, 4));
-      add(pickChestSpecialPack(), 1);
+      add(rng.pick(CHEST_REWARD_POOL), 1);
       if (rng.next() < 0.45) {
-        add(pickChestSpecialPack(), 1);
+        add(rng.pick(CHEST_REWARD_POOL), 1);
       }
     }
 
