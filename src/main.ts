@@ -7,7 +7,8 @@ import { formatNo, RARITIES, rarityIndex } from './engine/generator';
 import { drawPackCanvas } from './engine/packArt';
 import { drawPixelScene } from './engine/pixelArt';
 import { sound } from './engine/sound';
-import { getExpForLevel, MARKET_BASIC_QTY, store } from './state/store';
+import { CUSTOM_FORGE_UNLOCK_LEVEL, getExpForLevel, MARKET_BASIC_QTY, store } from './state/store';
+import { openCustomCardForgeModal } from './ui/customCardModal';
 import { buildFullCardElement, escapeHtml } from './ui/cardView';
 import { playRarityCinematic } from './ui/rarityCinematic';
 import { buildTenPullStage } from './ui/tenPullView';
@@ -276,12 +277,18 @@ class App {
       });
     });
 
+    const customLocked = s.level < CUSTOM_FORGE_UNLOCK_LEVEL;
+    const customRem = store.getCustomForgeRemaining();
+
     const util = document.createElement('div');
     util.className = 'util-bar';
     util.innerHTML = `
       <button type="button" class="util-pill" id="aboutBtn" title="${dict.about}">ⓘ</button>
       <button type="button" class="util-pill" id="langBtn">🌐 ${lang === 'zh' ? '简体中文' : 'English'}</button>
       <span class="opened-stat">${dict.openedPacks(s.totalOpened)}</span>
+      <button type="button" class="util-pill ${customLocked ? 'locked' : customRem > 0 ? 'custom-ready' : ''}" id="customForgeBtn">
+        ✨ ${dict.customForge}${customRem > 0 ? ` <span class="util-mini-badge">${customRem}</span>` : ''}
+      </button>
       <button type="button" class="util-pill ${giftsLocked ? 'locked' : ''}" id="giftsBtn">🎁 ${dict.gifts}</button>
     `;
 
@@ -298,6 +305,18 @@ class App {
     util.querySelector('#langBtn')?.addEventListener('click', () => {
       sound.playClick();
       store.setLang(lang === 'zh' ? 'en' : 'zh');
+    });
+    util.querySelector('#customForgeBtn')?.addEventListener('click', () => {
+      if (store.state.level < CUSTOM_FORGE_UNLOCK_LEVEL) {
+        this.showToast(dict.customForgeTitle, dict.customForgeLock(store.state.level));
+        return;
+      }
+      sound.playClick();
+      openCustomCardForgeModal(lang, (card) => {
+        this.tab = 'collection';
+        this.inspectingCard = card;
+        this.render();
+      });
     });
     util.querySelector('#giftsBtn')?.addEventListener('click', () => {
       if (store.state.level < 4) {

@@ -126,6 +126,7 @@ export interface CardRecord {
   prop: string;
   specialMode?: 'namesake' | 'past_life';
   specialOwnerName?: string;
+  isCustom?: boolean;
   obtainedAt: number;
   packId: string;
 }
@@ -225,4 +226,5 @@ export interface SaveState {
     earlyBird: number;
   };
   trophyTiers: Record<string, number>;
+  customForgeUsed: number;
 }

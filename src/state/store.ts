@@ -12,6 +12,13 @@ export const MARKET_SHELF_SIZE = 3;
 export const BASIC_COOLDOWN_MS = 5 * 60 * 1000;
 export const SHELF_RESET_MS = 15 * 60 * 1000;
 export const MAX_DAILY_GIFTS = 3;
+export const CUSTOM_FORGE_UNLOCK_LEVEL = 20;
+
+/** Total custom card forge opportunities earned by level (Lv 20 = 1, Lv 30 = 2, Lv 40 = 3...) */
+export function getEarnedCustomForges(level: number): number {
+  if (level < CUSTOM_FORGE_UNLOCK_LEVEL) return 0;
+  return 1 + Math.floor((level - CUSTOM_FORGE_UNLOCK_LEVEL) / 10);
+}
 
 /** Progressive EXP curve calibrated via 400-session real-store simulation to deliver a crisp ~3-minute (180s) core session */
 export function getExpForLevel(level: number): number {
@@ -89,6 +96,7 @@ function createInitialState(): SaveState {
       earlyBird: 0,
     },
     trophyTiers: {},
+    customForgeUsed: 0,
   };
 }
 
@@ -523,6 +531,27 @@ class GameStore {
 
   public popNotification(): TrophyNotification | undefined {
     return this.pendingNotifications.shift();
+  }
+
+  public getCustomForgeRemaining(): number {
+    return Math.max(0, getEarnedCustomForges(this.state.level) - (this.state.customForgeUsed || 0));
+  }
+
+  public getNextCustomForgeLevel(): number {
+    if (this.state.level < CUSTOM_FORGE_UNLOCK_LEVEL) return CUSTOM_FORGE_UNLOCK_LEVEL;
+    const earned = getEarnedCustomForges(this.state.level);
+    return CUSTOM_FORGE_UNLOCK_LEVEL + earned * 10;
+  }
+
+  public forgeCustomCard(card: CardRecord): boolean {
+    if (this.state.level < CUSTOM_FORGE_UNLOCK_LEVEL) return false;
+    if (this.getCustomForgeRemaining() <= 0) return false;
+    this.state.customForgeUsed = (this.state.customForgeUsed || 0) + 1;
+    this.state.cards.unshift({ ...card, isCustom: true, obtainedAt: Date.now(), packId: 'custom_forge' });
+    this.addExp(RARITY_EXP[card.rarity]);
+    this.evaluateTrophies();
+    this.save();
+    return true;
   }
 
   public getUnlockedTrophyPipCount(): number {
