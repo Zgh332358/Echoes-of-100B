@@ -635,8 +635,8 @@ class App {
       stage.appendChild(sub);
       stage.appendChild(hint);
 
-      // Batch Open-All CTA (for ANY pack type with >= 2 packs) + optional 10-Pull when Basic > 10
-      if (!pack.specialPrompt && qty >= 2) {
+      // Batch Open-All CTA (only for packs with < 10 cards per pack and qty >= 2; 10-card packs open natively as 2x5 Ten-Pull!)
+      if (!pack.specialPrompt && pack.count < 10 && qty >= 2) {
         const ctaRow = document.createElement('div');
         ctaRow.className = 'pack-batch-cta-row';
 

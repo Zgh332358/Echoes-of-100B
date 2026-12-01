@@ -460,7 +460,7 @@ class GameStore {
    */
   public openAllPacksOfType(packId: string): { cards: CardRecord[]; openedPacks: number } | null {
     const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
-    if (pack.specialPrompt) return null;
+    if (pack.specialPrompt || pack.count >= 10) return null;
     const qty = this.getPackCount(packId);
     if (qty < 2) return null;
 
