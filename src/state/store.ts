@@ -1,7 +1,7 @@
 import { CardRecord, Lang, SaveState } from '../types';
 import { CHEST_REWARD_POOL, MARKET_SHELF_POOL, PACK_BY_ID } from '../data/packs';
 import { TROPHIES } from '../data/trophies';
-import { openPackCards, RARITY_EXP, rarityIndex } from '../engine/generator';
+import { DrawDedupeContext, openPackCards, RARITY_EXP, rarityIndex } from '../engine/generator';
 import { PRNG, randomSeed32 } from '../engine/prng';
 import { sound } from '../engine/sound';
 
@@ -243,10 +243,23 @@ class GameStore {
     return true;
   }
 
+  private buildDedupeContext(): DrawDedupeContext {
+    const ownedLegendIds = new Set<string>();
+    const ownedNos = new Set<number>();
+    const ownedNames = new Set<string>();
+    for (const c of this.state.cards) {
+      if (c.legendId) ownedLegendIds.add(c.legendId);
+      ownedNos.add(c.no);
+      ownedNames.add(c.nameZh);
+    }
+    return { ownedLegendIds, ownedNos, ownedNames };
+  }
+
   public openPack(packId: string, customName?: string): CardRecord[] | null {
     if (!this.consumePack(packId)) return null;
     const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
-    const drawn = openPackCards(packId, this.state.level, customName);
+    const dedupe = this.buildDedupeContext();
+    const drawn = openPackCards(packId, this.state.level, customName, dedupe);
 
     // Prepend newest cards
     for (const c of drawn) {
@@ -298,13 +311,13 @@ class GameStore {
     if (this.state.basicPacks < 10) return null;
     this.state.basicPacks -= 10;
 
-    // Roll 9 standard basic pulls + 1 guaranteed R+ slot
+    // Roll 9 standard basic pulls + 1 guaranteed R+ slot sharing ONE dedupe context
+    const dedupe = this.buildDedupeContext();
     const drawn: CardRecord[] = [];
     for (let i = 0; i < 9; i++) {
-      drawn.push(...openPackCards('basic_1', this.state.level));
+      drawn.push(...openPackCards('basic_1', this.state.level, undefined, dedupe));
     }
-    const tenthPool = openPackCards('mega_rare_10', this.state.level);
-    drawn.push(tenthPool[tenthPool.length - 1]);
+    drawn.push(...openPackCards('basic_1', this.state.level, undefined, dedupe, 'R'));
 
     for (const c of drawn) {
       this.state.cards.unshift(c);

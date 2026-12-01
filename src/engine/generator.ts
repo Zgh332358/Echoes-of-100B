@@ -401,28 +401,42 @@ export function getLegendIndex(legendId: string): number {
   return ALL_CURATED_CHARACTERS.findIndex((l) => l.id === legendId);
 }
 
+export interface DrawDedupeContext {
+  ownedLegendIds?: Set<string>;
+  ownedNos?: Set<number>;
+  ownedNames?: Set<string>;
+}
+
 export function openPackCards(
   packId: string,
   level: number,
   customName?: string,
+  dedupe?: DrawDedupeContext,
+  minRarityOverride?: Rarity,
 ): CardRecord[] {
   const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
   const results: CardRecord[] = [];
   const masterRng = new PRNG(randomSeed32());
 
-  const usedAiIds = new Set<string>();
+  const ownedLegendIds = dedupe?.ownedLegendIds ?? new Set<string>();
+  const ownedNos = dedupe?.ownedNos ?? new Set<number>();
+  const ownedNames = dedupe?.ownedNames ?? new Set<string>();
 
   for (let i = 0; i < pack.count; i++) {
-    // Private guaranteed single-character pack (e.g., Yin Qi Exclusive Pack)
+    // Private guaranteed single-character pack (e.g., Yin Qi / Ailing / Tang Feihu Exclusive Pack)
     if (pack.guaranteedLegendId) {
       const target = ALL_CURATED_CHARACTERS.find((c) => c.id === pack.guaranteedLegendId);
       if (target) {
-        results.push(buildLegendCard(target, randomSeed32(), pack.id));
+        const card = buildLegendCard(target, randomSeed32(), pack.id);
+        ownedLegendIds.add(target.id);
+        ownedNos.add(card.no);
+        ownedNames.add(card.nameZh);
+        results.push(card);
         continue;
       }
     }
 
-    // 2022-2026 China & US AI Wave Pack (200 CN / 200 US / 400 Combined)
+    // 2022-2026 China & US AI Wave Pack (200 CN / 200 US / 400 Combined) — strictly prefer unowned!
     if (pack.aiPool) {
       const fullPool =
         pack.aiPool === 'cn'
@@ -431,11 +445,10 @@ export function openPackCards(
             ? US_AI_PEOPLE
             : ALL_AI_PEOPLE;
 
-      // Avoid duplicates within the same 5-pull or 10-pull
-      const avail = fullPool.filter((p) => !usedAiIds.has(p.id));
-      const pool = avail.length ? avail : fullPool;
+      const unownedPool = fullPool.filter((p) => !ownedLegendIds.has(p.id));
+      // Avoid duplicates across collection AND within current pack; fall back only if all 200/400 are already collected
+      const pool = unownedPool.length ? unownedPool : fullPool;
 
-      // Weighted rarity sampling: guarantee at least SR+ on the final slot of 5-pull/10-pull
       const isGuarantee = i === pack.count - 1;
       const roll = masterRng.next();
       const targetRarity: Rarity = isGuarantee
@@ -454,17 +467,23 @@ export function openPackCards(
 
       const tierPool = pool.filter((p) => p.rarity === targetRarity);
       const picked = masterRng.pick(tierPool.length ? tierPool : pool);
-      usedAiIds.add(picked.id);
-      results.push(buildLegendCard(picked, randomSeed32(), pack.id));
+      const card = buildLegendCard(picked, randomSeed32(), pack.id);
+      ownedLegendIds.add(picked.id);
+      ownedNos.add(card.no);
+      ownedNames.add(card.nameZh);
+      results.push(card);
       continue;
     }
 
-    // Legends-only pack
+    // Legends-only pack — strictly exclude already-owned legends until entire pool is collected!
     if (pack.legendsOnly) {
-      let pool = LEGENDS;
+      let basePool = LEGENDS;
       if (pack.legendContinent) {
-        pool = LEGENDS.filter((l) => l.continent === pack.legendContinent);
+        basePool = LEGENDS.filter((l) => l.continent === pack.legendContinent);
       }
+      const unowned = basePool.filter((l) => !ownedLegendIds.has(l.id));
+      let pool = unowned.length ? unowned : basePool;
+
       if (pack.id === 'golden_legends_1') {
         const urPool = pool.filter((l) => l.rarity === 'UR');
         if (urPool.length && masterRng.next() < 0.55) {
@@ -472,54 +491,78 @@ export function openPackCards(
         }
       }
       const legend = masterRng.pick(pool);
-      results.push(buildLegendCard(legend, randomSeed32(), pack.id));
+      const card = buildLegendCard(legend, randomSeed32(), pack.id);
+      ownedLegendIds.add(legend.id);
+      ownedNos.add(card.no);
+      ownedNames.add(card.nameZh);
+      results.push(card);
       continue;
     }
 
-    // Past life deterministic seed from user's entered name
-    let seed = randomSeed32();
-    if (pack.specialPrompt === 'past_life' && customName) {
-      seed = hashString32(`past_life::${customName.trim().toLowerCase()}`);
-    }
-
-    const cardRng = new PRNG(seed);
+    // Standard / Regional / Era / Stat / Identity procedural draw with anti-duplicate retries
     const isGuaranteedSlot = i === pack.count - 1 && pack.guaranteedRarity;
-    const minRarity = isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity;
-    const rarity = rollRarity(cardRng, level, minRarity);
+    const minRarity = minRarityOverride ?? (isGuaranteedSlot ? pack.guaranteedRarity : pack.minRarity);
 
-    // On SSR/UR natural pull (non-special), small chance to pull a matching historical legend!
-    if (
-      !pack.specialPrompt &&
-      !pack.regionFilter &&
-      !pack.eraFilter &&
-      (rarity === 'SSR' || rarity === 'UR') &&
-      cardRng.next() < (rarity === 'UR' ? 0.65 : 0.35)
-    ) {
-      const lPool = LEGENDS.filter((l) => l.rarity === rarity);
-      if (lPool.length) {
-        results.push(buildLegendCard(cardRng.pick(lPool), seed, pack.id));
-        continue;
+    let finalCard: CardRecord | null = null;
+    for (let attempt = 0; attempt < 16; attempt++) {
+      let seed = randomSeed32();
+      if (pack.specialPrompt === 'past_life' && customName && attempt === 0) {
+        seed = hashString32(`past_life::${customName.trim().toLowerCase()}`);
+      }
+
+      const cardRng = new PRNG(seed);
+      const rarity = rollRarity(cardRng, level, minRarity);
+
+      // On SSR/UR natural pull (non-special), only pick UNOWNED historical legends!
+      if (
+        !pack.specialPrompt &&
+        !pack.regionFilter &&
+        !pack.eraFilter &&
+        (rarity === 'SSR' || rarity === 'UR') &&
+        cardRng.next() < (rarity === 'UR' ? 0.65 : 0.35)
+      ) {
+        const lPool = LEGENDS.filter((l) => l.rarity === rarity && !ownedLegendIds.has(l.id));
+        if (lPool.length) {
+          const pickedLegend = cardRng.pick(lPool);
+          finalCard = buildLegendCard(pickedLegend, seed, pack.id);
+          ownedLegendIds.add(pickedLegend.id);
+          break;
+        }
+      }
+
+      const era = sampleEra(cardRng, pack.eraFilter);
+      const region = sampleRegionForEra(cardRng, era, pack.regionFilter);
+      const eraDef = ERA_BY_ID[era];
+      const span = eraDef.noEnd - eraDef.noStart;
+      const no = Math.floor(eraDef.noStart + cardRng.next() * span);
+
+      const candidate = reconstructProceduralCard({
+        no,
+        rarity,
+        region,
+        era,
+        seed,
+        statBias: pack.statBias,
+        packId: pack.id,
+        specialMode: pack.specialPrompt,
+        specialOwnerName: customName?.trim() || undefined,
+      });
+
+      finalCard = candidate;
+      // Past-life / namesake packs intentionally keep deterministic or user-provided name
+      const allowSameName = Boolean(pack.specialPrompt);
+      const dupNo = ownedNos.has(candidate.no);
+      const dupName = !allowSameName && ownedNames.has(candidate.nameZh);
+      if (!dupNo && !dupName) {
+        break;
       }
     }
 
-    const era = sampleEra(cardRng, pack.eraFilter);
-    const region = sampleRegionForEra(cardRng, era, pack.regionFilter);
-    const eraDef = ERA_BY_ID[era];
-    const span = eraDef.noEnd - eraDef.noStart;
-    const no = Math.floor(eraDef.noStart + cardRng.next() * span);
-
-    const card = reconstructProceduralCard({
-      no,
-      rarity,
-      region,
-      era,
-      seed,
-      statBias: pack.statBias,
-      packId: pack.id,
-      specialMode: pack.specialPrompt,
-      specialOwnerName: customName?.trim() || undefined,
-    });
-    results.push(card);
+    if (finalCard) {
+      ownedNos.add(finalCard.no);
+      ownedNames.add(finalCard.nameZh);
+      results.push(finalCard);
+    }
   }
 
   return results;
