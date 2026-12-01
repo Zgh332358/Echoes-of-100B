@@ -38,10 +38,10 @@ export function getMarketShelfGrantQty(packId: string, level: number): number {
   return (pdef && pdef.count === 1 ? 3 : 2) + lvBonus;
 }
 
-/** Smooth EXP curve designed to carry players cleanly past Lv 6 -> Lv 12 -> Lv 20 */
+/** Smooth EXP curve reduced by 1/3 (×2/3) so level-up chest rewards trigger 1.5× faster */
 export function getExpForLevel(level: number): number {
-  if (level <= 1) return 8;
-  return Math.min(200, 18 + (level - 1) * 20);
+  if (level <= 1) return 5;
+  return Math.round(Math.min(200, 18 + (level - 1) * 20) * (2 / 3));
 }
 
 export interface TrophyNotification {
@@ -98,7 +98,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 12,
+    version: 13,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -239,7 +239,15 @@ class GameStore {
           shelfResetTime: Date.now() + SHELF_RESET_MS,
         };
       }
-      // Keep renamed legend display names synced in existing collections
+      // Migration v12 -> v13: EXP threshold reduced by 1/3 — immediately settle any overflow EXP into level-up chests!
+      if ((parsed.version || 1) < 13) {
+        merged.version = 13;
+        while (merged.exp >= getExpForLevel(merged.level)) {
+          merged.exp -= getExpForLevel(merged.level);
+          merged.level += 1;
+          merged.pendingChests += 1;
+        }
+      }
       for (const c of merged.cards) {
         if (c.legendId === 'cn_ai_ailing') {
           c.nameZh = '滕爱龄';
