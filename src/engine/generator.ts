@@ -10,13 +10,17 @@ import {
 import { ERA_BY_ID, ERAS, pickPolityForYear, REGION_BY_ID, REGIONS } from '../data/demography';
 import { generatePersonName } from '../data/names';
 import { JOBS, LEGENDS, TALENT_BY_ID, TALENTS, WISHES } from '../data/content';
-import { AiLegendDef, ALL_AI_PEOPLE, CHINA_AI_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
+import { AiLegendDef, ALL_AI_PEOPLE, CHINA_AI_PEOPLE, UNRANKED_SPECIAL_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
 import { PACK_BY_ID } from '../data/packs';
 import { PackDef } from '../types';
 import { hashString32, PRNG, randomSeed32 } from './prng';
 
-/** Unified registry of all curated historical legends + 500 AI Practitioners (fits inside 10-bit share code <= 1023) */
-export const ALL_CURATED_CHARACTERS: LegendDef[] = [...LEGENDS, ...ALL_AI_PEOPLE];
+/** Unified registry of all curated historical legends + 535 real AI Practitioners + unranked cameos (fits inside 10-bit share code <= 1023) */
+export const ALL_CURATED_CHARACTERS: LegendDef[] = [
+  ...LEGENDS,
+  ...ALL_AI_PEOPLE,
+  ...UNRANKED_SPECIAL_PEOPLE,
+];
 
 /**
  * Returns all unowned AI practitioners eligible for a given pack & target rarity
@@ -213,6 +217,7 @@ function buildLegendCard(legend: LegendDef, seed: number, packId: string): CardR
     score,
     isLegend: true,
     legendId: legend.id,
+    unranked: legend.unranked,
     nameZh: legend.name.zh,
     nameEn: legend.name.en,
     birthYear: legend.birthYear,
@@ -587,6 +592,22 @@ export function openPackCards(
 
       const cardRng = new PRNG(seed);
       const rarity = rollRarity(cardRng, level, minRarity);
+
+      // 1a-0. Unranked cameo check on N rolls inside matching modern/regional/basic packs
+      if (rarity === 'N' && !pack.specialPrompt && cardRng.next() < 0.03) {
+        const unrankedPool = UNRANKED_SPECIAL_PEOPLE.filter(
+          (u) =>
+            !ownedLegendIds.has(u.id) &&
+            (!pack.regionFilter || u.region === pack.regionFilter) &&
+            (!pack.eraFilter || u.era === pack.eraFilter),
+        );
+        if (unrankedPool.length > 0) {
+          const pickedUnranked = cardRng.pick(unrankedPool);
+          finalCard = buildLegendCard(pickedUnranked, seed, pack.id);
+          ownedLegendIds.add(pickedUnranked.id);
+          break;
+        }
+      }
 
       // 1a. AI Pioneer Resonance Breakthrough: on N/R rolls in AI-compliant packs, chance to elevate into an unowned AI Practitioner (SR/SSR/UR)
       if (rarity === 'N' || rarity === 'R') {

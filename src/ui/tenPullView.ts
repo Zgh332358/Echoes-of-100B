@@ -130,10 +130,12 @@ export function buildTenPullStage(
     drawPixelScene(cv, card);
     artWrap.appendChild(cv);
 
-    const pill = document.createElement('span');
-    pill.className = `rarity-pill mini ten-r-badge badge-${rLow}`;
-    pill.textContent = card.rarity;
-    artWrap.appendChild(pill);
+    if (!card.unranked) {
+      const pill = document.createElement('span');
+      pill.className = `rarity-pill mini ten-r-badge badge-${rLow}`;
+      pill.textContent = card.rarity;
+      artWrap.appendChild(pill);
+    }
 
     const scoreTag = document.createElement('span');
     scoreTag.className = `ten-score score-${rLow}`;

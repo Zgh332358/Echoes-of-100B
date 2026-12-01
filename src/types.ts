@@ -93,6 +93,7 @@ export interface LegendDef {
   talents: string[];
   continent: 'asia' | 'europe' | 'americas' | 'africa';
   prop: string;
+  unranked?: boolean;
 }
 
 export interface CardRecord {
@@ -127,6 +128,7 @@ export interface CardRecord {
   specialMode?: 'namesake' | 'past_life';
   specialOwnerName?: string;
   isCustom?: boolean;
+  unranked?: boolean;
   obtainedAt: number;
   packId: string;
 }

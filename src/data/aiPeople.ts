@@ -1266,3 +1266,27 @@ export const ACADEMIC_AI_PEOPLE: AiLegendDef[] = ALL_AI_PEOPLE.filter((p) => p.a
 /** Regional convenience slices */
 export const CHINA_AI_PEOPLE: AiLegendDef[] = ALL_AI_PEOPLE.filter((p) => p.aiCountry === 'cn');
 export const US_AI_PEOPLE: AiLegendDef[] = ALL_AI_PEOPLE.filter((p) => p.aiCountry === 'us');
+
+/** Unranked special real-world cameos (displayed with NO rarity level badge; separate from UR/SSR/SR AI pool) */
+export const UNRANKED_SPECIAL_PEOPLE: LegendDef[] = [
+  {
+    id: 'sp_unranked_alicehuang',
+    no: 99_420_261_108,
+    rarity: 'N',
+    unranked: true,
+    name: { zh: '黄乐', en: 'Alice Huang' },
+    birthYear: 1990,
+    drawnAgeMonths: 36 * 12,
+    lifespanMonths: 88 * 12,
+    region: 'china',
+    era: 'modern',
+    polity: { zh: '新加坡 · 数据中心与算力行业', en: 'Singapore · Data Center Industry' },
+    gender: 'F',
+    job: { zh: '数据中心企业高管', en: 'Data Center Executive' },
+    wish: { zh: '在风暴与聚光灯之外，回归平静而真实的生活。', en: 'Find calm beyond the headlines and spotlight.' },
+    stats: { body: 64, mind: 76, joy: 58, fame: 84, luck: 62, looks: 78 },
+    talents: ['storyteller'],
+    continent: 'asia',
+    prop: 'coin',
+  },
+];

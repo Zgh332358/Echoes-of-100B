@@ -173,7 +173,7 @@ export function buildFullCardElement(
   head.className = 'card-head-row';
   head.innerHTML = `
     <div class="card-title-left">
-      <span class="rarity-pill badge-${card.rarity.toLowerCase()}">${card.rarity}</span>
+      ${card.unranked ? '' : `<span class="rarity-pill badge-${card.rarity.toLowerCase()}">${card.rarity}</span>`}
       <h2 class="card-person-name">${escapeHtml(name)}</h2>
     </div>
     <div class="card-score score-${card.rarity.toLowerCase()}">${card.score}</div>

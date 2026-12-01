@@ -1059,7 +1059,7 @@ class App {
       const name = lang === 'zh' ? card.nameZh : card.nameEn;
       info.innerHTML = `
         <div class="tile-top-line">
-          <span class="rarity-pill mini badge-${card.rarity.toLowerCase()}">${card.rarity} ${card.score}</span>
+          ${card.unranked ? `<span class="tile-no">${card.score}</span>` : `<span class="rarity-pill mini badge-${card.rarity.toLowerCase()}">${card.rarity} ${card.score}</span>`}
           <span class="tile-no">NO.${formatNo(card.no).slice(-6)}</span>
         </div>
         <div class="tile-name">${escapeHtml(name)}</div>
