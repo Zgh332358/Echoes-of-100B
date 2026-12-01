@@ -22,6 +22,11 @@ const ZH = {
   tenPullBtn: '十连抽 (×10)',
   tenPullSub: '上下 2×5 阵列 · 保底 R+',
   tenPullTitle: '十连抽结果',
+  openAllTypeBtn: (qty: number) => `一键全开 (×${qty})`,
+  openAllTypeSub: (totalCards: number, guaranteeR: boolean) =>
+    guaranteeR ? `一次性开启全部 · 共 ${totalCards} 张 · 保底 R+` : `一次性开启该类全部 · 共 ${totalCards} 张`,
+  openAllTitle: (packName: string, qty: number, totalCards: number) =>
+    `${packName} · 一键全开 (×${qty} 包 · ${totalCards} 张)`,
   flipAll: '一键全翻',
   pullTenAgain: '再抽十连',
   collectAll: '全部收下',
@@ -174,6 +179,11 @@ const EN: typeof ZH = {
   tenPullBtn: '10-Pull (×10)',
   tenPullSub: '2×5 Grid · Guaranteed R+',
   tenPullTitle: '10-Pull Results',
+  openAllTypeBtn: (qty: number) => `Open All (×${qty})`,
+  openAllTypeSub: (totalCards: number, guaranteeR: boolean) =>
+    guaranteeR ? `Open all packs · ${totalCards} cards · Guaranteed R+` : `Open all of this pack · ${totalCards} cards`,
+  openAllTitle: (packName: string, qty: number, totalCards: number) =>
+    `${packName} · Opened All (×${qty} · ${totalCards} cards)`,
   flipAll: 'Reveal All',
   pullTenAgain: '10-Pull Again',
   collectAll: 'Collect All',

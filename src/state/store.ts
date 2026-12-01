@@ -80,7 +80,7 @@ function createInitialState(): SaveState {
     exp: 0,
     pendingChests: 0,
     totalOpened: 0,
-    basicPacks: 8,
+    basicPacks: 10,
     inventory: {},
     cards: [],
     favorites: [],
@@ -399,6 +399,69 @@ class GameStore {
     this.evaluateTrophies();
     this.save();
     return drawn;
+  }
+
+  /**
+   * Opens ALL remaining packs of the same type in one batch with a single shared anti-duplicate context.
+   * For basic_1 with >= 10 packs, also guarantees at least one R+ card.
+   */
+  public openAllPacksOfType(packId: string): { cards: CardRecord[]; openedPacks: number } | null {
+    const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
+    if (pack.specialPrompt) return null;
+    const qty = this.getPackCount(packId);
+    if (qty < 2) return null;
+
+    if (packId === 'basic_1') {
+      this.state.basicPacks = 0;
+    } else {
+      delete this.state.inventory[packId];
+    }
+
+    const dedupe = this.buildDedupeContext();
+    const drawn: CardRecord[] = [];
+    for (let i = 0; i < qty; i++) {
+      const guaranteeR = packId === 'basic_1' && qty >= 10 && i === qty - 1 ? 'R' : undefined;
+      const batch = openPackCards(packId, this.state.level, undefined, dedupe, guaranteeR);
+      drawn.push(...batch);
+      const srPlusInPack = batch.filter((c) => rarityIndex(c.rarity) >= 2).length;
+      if (srPlusInPack >= 2) this.state.stats.doubleSrPack += 1;
+    }
+
+    for (const c of drawn) {
+      this.state.cards.unshift(c);
+      this.addExp(RARITY_EXP[c.rarity]);
+    }
+
+    this.state.totalOpened += qty;
+    if (!this.state.stats.packKindsOpened.includes(packId)) {
+      this.state.stats.packKindsOpened.push(packId);
+    }
+    if (pack.isRareType) this.state.stats.rarePackOpened += qty;
+    if (pack.isGold) this.state.stats.goldPackOpened += qty;
+    if (drawn.length >= 10) this.state.stats.tenPackOpened += 1;
+
+    const hasRPlus = drawn.some((c) => rarityIndex(c.rarity) >= 1);
+    if (hasRPlus) {
+      this.state.streaks.hotStreak += 1;
+      this.state.streaks.coldStreak = 0;
+      if (this.state.streaks.hotStreak > this.state.streaks.maxHotStreak) {
+        this.state.streaks.maxHotStreak = this.state.streaks.hotStreak;
+      }
+    } else {
+      this.state.streaks.coldStreak += 1;
+      this.state.streaks.hotStreak = 0;
+      if (this.state.streaks.coldStreak > this.state.streaks.maxColdStreak) {
+        this.state.streaks.maxColdStreak = this.state.streaks.coldStreak;
+      }
+    }
+
+    const hour = new Date().getHours();
+    if (hour >= 0 && hour < 5) this.state.stats.nightOwl += 1;
+    if (hour >= 5 && hour < 8) this.state.stats.earlyBird += 1;
+
+    this.evaluateTrophies();
+    this.save();
+    return { cards: drawn, openedPacks: qty };
   }
 
   /**

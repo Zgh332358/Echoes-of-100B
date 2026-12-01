@@ -12,6 +12,7 @@ export interface TenPullCallbacks {
   onPullAgain?: () => void;
   onFinish: () => void;
   canPullAgain: boolean;
+  titleOverride?: string;
 }
 
 /**
@@ -37,7 +38,7 @@ export function buildTenPullStage(
   topBar.className = 'tenpull-header';
   topBar.innerHTML = `
     <div class="tenpull-title-group">
-      <h2 class="tenpull-title">${dict.tenPullTitle}</h2>
+      <h2 class="tenpull-title">${escapeHtml(callbacks.titleOverride || dict.tenPullTitle)}</h2>
       <span class="tenpull-sub">${dict.tapCardDetail}</span>
     </div>
     <div class="tenpull-summary" id="tenSummary"></div>
@@ -217,7 +218,8 @@ export function buildTenPullStage(
 
   root.appendChild(actions);
 
-  // Auto cascade-flip the 10 cards shortly after they finish dealing in so it feels immediately exhilarating!
+  // Auto cascade-flip cards shortly after dealing in (adaptive cadence for any batch size)
+  const stepMs = Math.max(32, Math.min(85, Math.floor(1050 / Math.max(1, cards.length))));
   setTimeout(() => {
     if (!root.isConnected) return;
     cards.forEach((c, idx) => {
@@ -225,9 +227,9 @@ export function buildTenPullStage(
         if (!root.isConnected || flipped.has(idx)) return;
         const isHigh = rarityIndex(c.rarity) >= 2;
         flipSlot(idx, !isHigh && idx % 2 === 1);
-      }, idx * 85);
+      }, idx * stepMs);
     });
-  }, 540);
+  }, 480);
 
   updateSummaryAndButtons();
   return root;

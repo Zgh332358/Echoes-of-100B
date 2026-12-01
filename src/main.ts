@@ -36,7 +36,8 @@ class App {
   private revealDeck: CardRecord[] = [];
   private revealIndex = 0;
   private tenPullCards: CardRecord[] | null = null;
-  private tenPullSource: 'basic10' | 'mega10' | 'ai10' = 'basic10';
+  private tenPullSource: 'basic10' | 'mega10' | 'ai10' | 'batchAll' = 'basic10';
+  private batchTitle: string | null = null;
   private isTearing = false;
   private trayScrollLeft = 0;
 
@@ -345,20 +346,24 @@ class App {
     const wrap = document.createElement('div');
     wrap.className = 'home-view';
 
-    // 1. 2x5 Ten-Pull Showcase View
+    // 1. Multi-card / 2x5 Ten-Pull & Batch Open-All Showcase View
     if (this.tenPullCards && this.tenPullCards.length > 0) {
       const canPullAgain =
-        this.tenPullSource === 'ai10'
-          ? store.getPackCount('ai_summit_10') > 0
-          : this.tenPullSource === 'mega10'
-            ? store.getPackCount('mega_rare_10') > 0
-            : store.state.basicPacks >= 10;
+        this.tenPullSource === 'batchAll'
+          ? false
+          : this.tenPullSource === 'ai10'
+            ? store.getPackCount('ai_summit_10') > 0
+            : this.tenPullSource === 'mega10'
+              ? store.getPackCount('mega_rare_10') > 0
+              : store.state.basicPacks >= 10;
 
       const stageEl = buildTenPullStage(this.tenPullCards, lang, {
         canPullAgain,
+        titleOverride: this.batchTitle ?? undefined,
         onInspectCard: (card) => this.openCardInspectModal(card),
         onPullAgain: () => {
           this.tenPullCards = null;
+          this.batchTitle = null;
           if (this.tenPullSource === 'ai10' && store.getPackCount('ai_summit_10') > 0) {
             this.launchTenPull('ai10');
           } else if (this.tenPullSource === 'mega10' && store.getPackCount('mega_rare_10') > 0) {
@@ -371,6 +376,7 @@ class App {
         },
         onFinish: () => {
           this.tenPullCards = null;
+          this.batchTitle = null;
           this.render();
         },
       });
@@ -626,19 +632,40 @@ class App {
       stage.appendChild(sub);
       stage.appendChild(hint);
 
-      // Dedicated 2x5 Ten-Pull CTA button when viewing Basic Pack with >= 10 packs
-      if (pack.id === 'basic_1' && store.state.basicPacks >= 10) {
-        const tenBtn = document.createElement('button');
-        tenBtn.type = 'button';
-        tenBtn.className = 'tenpull-cta-btn';
-        tenBtn.innerHTML = `
-          <span class="ten-cta-main">✨ ${dict.tenPullBtn}</span>
-          <span class="ten-cta-sub">${dict.tenPullSub}</span>
+      // Batch Open-All CTA (for ANY pack type with >= 2 packs) + optional 10-Pull when Basic > 10
+      if (!pack.specialPrompt && qty >= 2) {
+        const ctaRow = document.createElement('div');
+        ctaRow.className = 'pack-batch-cta-row';
+
+        if (pack.id === 'basic_1' && qty > 10) {
+          const tenBtn = document.createElement('button');
+          tenBtn.type = 'button';
+          tenBtn.className = 'tenpull-cta-btn';
+          tenBtn.innerHTML = `
+            <span class="ten-cta-main">✨ ${dict.tenPullBtn}</span>
+            <span class="ten-cta-sub">${dict.tenPullSub}</span>
+          `;
+          tenBtn.addEventListener('click', () => {
+            this.performTenPullWithRip(pileWrap, 'basic10');
+          });
+          ctaRow.appendChild(tenBtn);
+        }
+
+        const totalCards = qty * pack.count;
+        const guaranteeR = pack.id === 'basic_1' && qty >= 10;
+        const openAllBtn = document.createElement('button');
+        openAllBtn.type = 'button';
+        openAllBtn.className = `tenpull-cta-btn ${pack.id === 'basic_1' && qty > 10 ? 'open-all-alt' : ''}`;
+        openAllBtn.innerHTML = `
+          <span class="ten-cta-main">⚡ ${dict.openAllTypeBtn(qty)}</span>
+          <span class="ten-cta-sub">${dict.openAllTypeSub(totalCards, guaranteeR)}</span>
         `;
-        tenBtn.addEventListener('click', () => {
-          this.performTenPullWithRip(pileWrap, 'basic10');
+        openAllBtn.addEventListener('click', () => {
+          this.performOpenAllWithRip(pileWrap, pack.id);
         });
-        stage.appendChild(tenBtn);
+        ctaRow.appendChild(openAllBtn);
+
+        stage.appendChild(ctaRow);
       }
     }
 
@@ -879,6 +906,36 @@ class App {
       }
       this.isTearing = false;
       this.tenPullSource = source;
+      this.batchTitle = null;
+      this.tenPullCards = cards;
+      this.render();
+    }, 480);
+  }
+
+  private performOpenAllWithRip(pileWrap: HTMLElement, packId: string) {
+    if (this.isTearing) return;
+    this.isTearing = true;
+
+    const res = store.openAllPacksOfType(packId);
+    if (!res || res.cards.length === 0) {
+      this.isTearing = false;
+      return;
+    }
+
+    const { cards, openedPacks } = res;
+    const pack = PACK_BY_ID[packId] ?? PACK_BY_ID.basic_1;
+    const lang = store.state.lang;
+    const dict = t(lang);
+    const bestRarity = this.getHighestRarity(cards);
+    this.renderRipVisual(pileWrap, packId, bestRarity);
+
+    setTimeout(async () => {
+      if (bestRarity === 'SR' || bestRarity === 'SSR' || bestRarity === 'UR') {
+        await playRarityCinematic(bestRarity, store.state.lang);
+      }
+      this.isTearing = false;
+      this.tenPullSource = 'batchAll';
+      this.batchTitle = dict.openAllTitle(pack.name[lang], openedPacks, cards.length);
       this.tenPullCards = cards;
       this.render();
     }, 480);

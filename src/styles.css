@@ -2637,3 +2637,22 @@ button, .col-tile, .ten-slot, .tray-pack-item {
     grid-template-columns: 1fr 1fr;
   }
 }
+
+
+/* ===== BATCH OPEN-ALL CTA ROW ===== */
+.pack-batch-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  width: 100%;
+  max-width: 390px;
+}
+.pack-batch-cta-row .tenpull-cta-btn {
+  margin-top: 0;
+  flex: 1 1 160px;
+}
+.tenpull-cta-btn.open-all-alt {
+  background: linear-gradient(135deg, #0f172a, #312e81, #7c3aed);
+}
