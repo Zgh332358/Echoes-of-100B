@@ -13,10 +13,10 @@ import { sound } from '../engine/sound';
 
 const STORAGE_KEY = 'cards100b_save_v1';
 export const EXP_PER_LEVEL = 8;
-export const MARKET_BASIC_QTY = 5;
+export const MARKET_BASIC_QTY = 6;
 export const MARKET_SHELF_SIZE = 6;
-export const BASIC_COOLDOWN_MS = 3 * 60 * 1000;
-export const SHELF_RESET_MS = 10 * 60 * 1000;
+export const BASIC_COOLDOWN_MS = 2 * 60 * 1000;
+export const SHELF_RESET_MS = 5 * 60 * 1000;
 export const MAX_DAILY_GIFTS = 3;
 export const CUSTOM_FORGE_UNLOCK_LEVEL = 20;
 
@@ -26,10 +26,22 @@ export function getEarnedCustomForges(level: number): number {
   return 1 + Math.floor((level - CUSTOM_FORGE_UNLOCK_LEVEL) / 10);
 }
 
-/** Progressive EXP curve balanced for batch open-all + generous 6-slot shelf & rich chests (~3-3.5 min core loop) */
+/** Escalating Market Basic Pack quantity by player level (Lv 1: 6 -> Lv 10: 11 -> Lv 20: 16) */
+export function getMarketBasicQty(level: number): number {
+  return MARKET_BASIC_QTY + Math.min(10, Math.floor(level / 2));
+}
+
+/** Escalating Market Shelf pack grant quantity by pack type & player level */
+export function getMarketShelfGrantQty(packId: string, level: number): number {
+  const pdef = PACK_BY_ID[packId];
+  const lvBonus = level >= 8 ? 1 : 0;
+  return (pdef && pdef.count === 1 ? 3 : 2) + lvBonus;
+}
+
+/** Smooth EXP curve designed to carry players cleanly past Lv 6 -> Lv 12 -> Lv 20 */
 export function getExpForLevel(level: number): number {
   if (level <= 1) return 8;
-  return Math.min(320, 28 + (level - 1) * 52);
+  return Math.min(200, 18 + (level - 1) * 20);
 }
 
 export interface TrophyNotification {
@@ -47,28 +59,27 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
   const rng = new PRNG(randomSeed32());
   const picked: string[] = [];
 
-  // Slots 1 & 2: Guaranteed 2 distinct Dedicated AI Packs (China AI / US AI / AI Research / China AI Research / Global AI)
-  const aiPool = [...AI_PACK_IDS];
-  for (let k = 0; k < 2 && aiPool.length > 0; k++) {
-    const idx = rng.int(0, aiPool.length - 1);
-    picked.push(aiPool.splice(idx, 1)[0]);
+  // Slot 1: ALWAYS feature China AI Research Pack (中国 AI 学术包) on every shelf!
+  picked.push('cn_ai_academic_2');
+
+  // Slots 2 & 3: 2 more distinct Dedicated AI Packs (China AI / AI Research / US AI / Global AI)
+  const uniqueAi = Array.from(new Set(AI_PACK_IDS)).filter((id) => !picked.includes(id));
+  for (let k = 0; k < 2 && uniqueAi.length > 0; k++) {
+    const idx = rng.int(0, uniqueAi.length - 1);
+    picked.push(uniqueAi.splice(idx, 1)[0]);
   }
 
-  // Slots 3 & 4: Guaranteed 2 distinct AI-Rich 100B Packs (Modern / China / Americas / Genius / Gold / Legends)
+  // Slots 4 & 5: 2 distinct AI-Rich 100B Packs (Modern / China / Americas / Genius / Gold / Legends)
   const richPool = AI_RICH_100B_PACK_IDS.filter((id) => !picked.includes(id));
   for (let k = 0; k < 2 && richPool.length > 0; k++) {
     const idx = rng.int(0, richPool.length - 1);
     picked.push(richPool.splice(idx, 1)[0]);
   }
 
-  // Slot 5: 65% chance of a 3rd Dedicated AI Pack, else AI-rich 100B pack
-  if (rng.next() < 0.65 && aiPool.length > 0) {
-    picked.push(aiPool.splice(rng.int(0, aiPool.length - 1), 1)[0]);
-  } else if (richPool.length > 0) {
-    picked.push(richPool.splice(rng.int(0, richPool.length - 1), 1)[0]);
+  // Slot 6: 60% 4th AI Pack, else classic historical pack
+  if (rng.next() < 0.6 && uniqueAi.length > 0) {
+    picked.push(uniqueAi.splice(rng.int(0, uniqueAi.length - 1), 1)[0]);
   }
-
-  // Slot 6: Remaining market pool (classic history / world packs)
   const restPool = MARKET_SHELF_POOL.filter((id) => !picked.includes(id));
   while (picked.length < MARKET_SHELF_SIZE && restPool.length > 0) {
     const idx = rng.int(0, restPool.length - 1);
@@ -87,7 +98,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 11,
+    version: 12,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -99,7 +110,7 @@ function createInitialState(): SaveState {
     cards: [],
     favorites: [],
     market: {
-      milestoneLevel: 5,
+      milestoneLevel: 4,
       basicCooldownEnd: 0,
       shelfResetTime: now + SHELF_RESET_MS,
       shelf: rollShelf(),
@@ -213,6 +224,17 @@ class GameStore {
         merged.version = 11;
         merged.market = {
           ...merged.market,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
+      }
+      // Migration v11 -> v12: escalating level rewards, every-4-level milestone, & China AI Research guaranteed on shelf
+      if ((parsed.version || 1) < 12) {
+        merged.version = 12;
+        const nextMile = Math.max(4, Math.ceil((merged.level + 0.1) / 4) * 4);
+        merged.market = {
+          ...merged.market,
+          milestoneLevel: merged.level >= merged.market.milestoneLevel ? merged.market.milestoneLevel : Math.min(merged.market.milestoneLevel, nextMile),
           shelf: rollShelf(),
           shelfResetTime: Date.now() + SHELF_RESET_MS,
         };
@@ -499,14 +521,18 @@ class GameStore {
     const totals = new Map<string, number>();
     const add = (id: string, q: number) => totals.set(id, (totals.get(id) || 0) + q);
 
+    const lvTier = Math.min(4, Math.floor(this.state.level / 3));
+
     for (let i = 0; i < actualCount; i++) {
-      // Generous chest rewards tailored for batch open-all:
-      // 2-3 Basic Packs + 1 guaranteed Dedicated AI Pack + 1-2 curated packs (high AI share)
-      add('basic_1', rng.int(2, 3));
-      add(rng.pick(AI_PACK_IDS), 1);
+      // Escalating chest rewards: grow continuously with player level!
+      // Base: 3-4 Basic + 1 guaranteed China AI Research / AI Pack + 2 curated packs
+      // Level Escalation (+lvTier): +lvTier extra Basic & +lvTier extra AI Packs every 3 levels!
+      add('basic_1', rng.int(3, 4) + lvTier);
+      add(rng.next() < 0.5 ? 'cn_ai_academic_2' : rng.pick(AI_PACK_IDS), 1);
       add(rng.pick(CHEST_REWARD_POOL), 1);
-      if (rng.next() < 0.6) {
-        add(rng.pick(CHEST_REWARD_POOL), 1);
+      add(rng.pick(CHEST_REWARD_POOL), 1);
+      for (let b = 0; b < lvTier; b++) {
+        add(rng.pick(AI_PACK_IDS), 1);
       }
     }
 
@@ -539,7 +565,7 @@ class GameStore {
   public claimMarketBasic(): boolean {
     const now = Date.now();
     if (now < this.state.market.basicCooldownEnd) return false;
-    this.addPack('basic_1', MARKET_BASIC_QTY);
+    this.addPack('basic_1', getMarketBasicQty(this.state.level));
     this.state.market.basicCooldownEnd = now + BASIC_COOLDOWN_MS;
     this.state.stats.marketClaims += 1;
     this.evaluateTrophies();
@@ -549,8 +575,10 @@ class GameStore {
 
   public claimMarketMilestone(): boolean {
     if (this.state.level < this.state.market.milestoneLevel) return false;
-    this.addPack('golden_legends_1', 1);
-    this.state.market.milestoneLevel *= 2;
+    // Escalating milestone reward every 4 levels: Golden Legends ×2 + China AI Research ×2!
+    this.addPack('golden_legends_1', 2);
+    this.addPack('cn_ai_academic_2', 2);
+    this.state.market.milestoneLevel += 4;
     this.state.stats.marketClaims += 1;
     this.evaluateTrophies();
     this.save();
@@ -561,9 +589,7 @@ class GameStore {
     const slot = this.state.market.shelf[index];
     if (!slot || slot.claimed) return false;
     slot.claimed = true;
-    const pdef = PACK_BY_ID[slot.packId];
-    // Single-card packs (Gold/Legends/Super Rare) grant ×2 on shelf so you get more cards & batch-open fun!
-    const grantQty = pdef && pdef.count === 1 ? 2 : 1;
+    const grantQty = getMarketShelfGrantQty(slot.packId, this.state.level);
     this.addPack(slot.packId, grantQty);
     this.state.stats.marketClaims += 1;
     this.evaluateTrophies();

@@ -7,7 +7,13 @@ import { formatNo, RARITIES, rarityIndex } from './engine/generator';
 import { drawPackCanvas } from './engine/packArt';
 import { drawPixelScene } from './engine/pixelArt';
 import { sound } from './engine/sound';
-import { CUSTOM_FORGE_UNLOCK_LEVEL, getExpForLevel, MARKET_BASIC_QTY, store } from './state/store';
+import {
+  CUSTOM_FORGE_UNLOCK_LEVEL,
+  getExpForLevel,
+  getMarketBasicQty,
+  getMarketShelfGrantQty,
+  store,
+} from './state/store';
 import { openCustomCardForgeModal } from './ui/customCardModal';
 import { buildFullCardElement, escapeHtml } from './ui/cardView';
 import { playRarityCinematic } from './ui/rarityCinematic';
@@ -1233,7 +1239,7 @@ class App {
     const mileInfo = document.createElement('div');
     mileInfo.className = 'banner-info';
     mileInfo.innerHTML = `
-      <h3>${PACK_BY_ID.golden_legends_1.name[lang]}</h3>
+      <h3>${PACK_BY_ID.golden_legends_1.name[lang]} <span class="qty-inline">×2 + ${PACK_BY_ID.cn_ai_academic_2.name[lang]} ×2</span></h3>
       <p>${dict.freeAtLevel(s.market.milestoneLevel)}</p>
       <button type="button" class="banner-btn ${canClaimMile ? 'ready' : ''}" id="mileClaimBtn" ${canClaimMile ? '' : 'disabled'}>
         ${dict.freeClaim}
@@ -1256,7 +1262,7 @@ class App {
     const basicInfo = document.createElement('div');
     basicInfo.className = 'banner-info';
     basicInfo.innerHTML = `
-      <h3>${PACK_BY_ID.basic_1.name[lang]} <span class="qty-inline">×${MARKET_BASIC_QTY}</span></h3>
+      <h3>${PACK_BY_ID.basic_1.name[lang]} <span class="qty-inline">×${getMarketBasicQty(s.level)}</span></h3>
       <p class="clock-line" id="basicClock">${basicReady ? dict.freeClaim : `${dict.resetIn} ${formatCountdown(s.market.basicCooldownEnd - now)}`}</p>
       <button type="button" class="banner-btn dark ${basicReady ? 'ready' : ''}" id="basicClaimBtn" ${basicReady ? '' : 'disabled'}>
         ${basicReady ? dict.claim : dict.claimed}
@@ -1288,7 +1294,8 @@ class App {
 
       const title = document.createElement('div');
       title.className = 'shelf-pack-name';
-      title.textContent = `${pdef.name[lang]}${pdef.count === 1 ? ' ×2' : ''}`;
+      const grantQty = getMarketShelfGrantQty(slot.packId, s.level);
+      title.textContent = `${pdef.name[lang]} ×${grantQty}`;
       tile.appendChild(title);
 
       const btn = document.createElement('button');

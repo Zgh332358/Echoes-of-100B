@@ -349,9 +349,9 @@ export const PACKS: PackDef[] = [
   {
     id: 'cn_ai_academic_2',
     name: { zh: '中国 AI 学术包', en: 'China AI Research Pack' },
-    subtitle: { zh: '4 位实名中国 AI 学术圈学者（仅 SSR / UR）', en: '4 real Chinese AI scholars (SSR / UR only)' },
+    subtitle: { zh: '5 位实名中国 AI 学术圈学者（仅 SSR / UR）', en: '5 real Chinese AI scholars (SSR / UR only)' },
     category: 'special',
-    count: 4,
+    count: 5,
     primaryColor: '#7f1d1d',
     secondaryColor: '#f59e0b',
     accentColor: '#fef3c7',
@@ -468,10 +468,14 @@ export const PACK_BY_ID: Record<string, PackDef> = Object.fromEntries(
 );
 
 export const AI_PACK_IDS = [
-  'china_ai_5',
-  'us_ai_5',
-  'ai_academic_3',
   'cn_ai_academic_2',
+  'cn_ai_academic_2',
+  'cn_ai_academic_2',
+  'china_ai_5',
+  'china_ai_5',
+  'ai_academic_3',
+  'ai_academic_3',
+  'us_ai_5',
   'ai_global_3',
 ];
 
@@ -492,33 +496,31 @@ export const MARKET_SHELF_POOL = PACKS.filter(
 ).map((p) => p.id);
 
 export const CHEST_REWARD_POOL = [
-  // Dedicated AI Packs (~50%)
-  'china_ai_5',
-  'china_ai_5',
-  'china_ai_5',
-  'us_ai_5',
-  'us_ai_5',
-  'us_ai_5',
-  'ai_academic_3',
-  'ai_academic_3',
-  'ai_academic_3',
+  // Dedicated AI Packs (~62%, heavily featuring China AI Research Pack!)
   'cn_ai_academic_2',
   'cn_ai_academic_2',
+  'cn_ai_academic_2',
+  'cn_ai_academic_2',
+  'cn_ai_academic_2',
+  'china_ai_5',
+  'china_ai_5',
+  'china_ai_5',
+  'ai_academic_3',
+  'ai_academic_3',
+  'ai_academic_3',
+  'us_ai_5',
+  'us_ai_5',
   'ai_global_3',
   'ai_global_3',
-  // AI-Rich 100B Packs (~35%)
+  // AI-Rich 100B Packs (~28%)
   'modern_3',
   'modern_3',
   'china_5',
   'americas_5',
   'genius_5',
-  'super_rare_1',
   'gold_1',
-  'legends_1',
   'asia_legends_1',
-  // Classic Historical Packs (~15%)
+  // Classic Historical Packs (~10%)
   'lucky_5',
-  'japan_5',
-  'france_3',
-  'prehistoric_3',
+  'legends_1',
 ];
