@@ -59,7 +59,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 6,
+    version: 7,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -67,17 +67,7 @@ function createInitialState(): SaveState {
     pendingChests: 0,
     totalOpened: 0,
     basicPacks: 10,
-    inventory: {
-      tangfeihu_exclusive_1: 1,
-      ailing_exclusive_1: 1,
-      yinqi_exclusive_1: 1,
-      ai_summit_10: 2,
-      china_ai_5: 2,
-      us_ai_5: 2,
-      mega_rare_10: 1,
-      china_5: 1,
-      legends_1: 1,
-    },
+    inventory: {},
     cards: [],
     favorites: [],
     market: {
@@ -142,46 +132,21 @@ class GameStore {
         streaks: { ...base.streaks, ...(parsed.streaks || {}) },
         stats: { ...base.stats, ...(parsed.stats || {}) },
       };
-      // Smooth migration v1 -> v2: grant the new 2022+ China & US AI packs to existing players
-      if ((parsed.version || 1) < 2) {
-        merged.version = 2;
-        merged.inventory = { ...merged.inventory };
-        merged.inventory.ai_summit_10 = (merged.inventory.ai_summit_10 || 0) + 2;
-        merged.inventory.china_ai_5 = (merged.inventory.china_ai_5 || 0) + 2;
-        merged.inventory.us_ai_5 = (merged.inventory.us_ai_5 || 0) + 2;
-      }
-      // Private migration v2 -> v3: issue the 1-of-1 Yin Qi Exclusive Pack directly to the user
-      if ((parsed.version || 1) < 3) {
-        merged.version = 3;
-        merged.inventory = {
-          yinqi_exclusive_1: 1,
-          ...merged.inventory,
-        };
-      }
-      // Private migration v3 -> v4: issue the 1-of-1 UR Ailing Xiaolang Exclusive Pack
-      if ((parsed.version || 1) < 4) {
-        merged.version = 4;
-        merged.inventory = {
-          ailing_exclusive_1: 1,
-          ...merged.inventory,
-        };
-      }
-      // Migration v4 -> v5: immediately refresh Market shelf with boosted (>=33.3%) AI packs
+      // Migration v4 -> v5: refresh Market shelf with boosted (>=33.3%) AI packs
       if ((parsed.version || 1) < 5) {
-        merged.version = 5;
         merged.market = {
           ...merged.market,
           shelf: rollShelf(),
           shelfResetTime: Date.now() + SHELF_RESET_MS,
         };
       }
-      // Private migration v5 -> v6: issue the 1-of-1 Tang Feihu Exclusive Pack
-      if ((parsed.version || 1) < 6) {
-        merged.version = 6;
-        merged.inventory = {
-          tangfeihu_exclusive_1: 1,
-          ...merged.inventory,
-        };
+      // Migration v7: remove engineering-test exclusive packs from default inventory
+      if ((parsed.version || 1) < 7) {
+        merged.version = 7;
+        merged.inventory = { ...merged.inventory };
+        delete merged.inventory.yinqi_exclusive_1;
+        delete merged.inventory.ailing_exclusive_1;
+        delete merged.inventory.tangfeihu_exclusive_1;
       }
       return merged;
     } catch {
@@ -472,6 +437,23 @@ class GameStore {
     this.state.stats.shares += 1;
     this.evaluateTrophies();
     this.save();
+  }
+
+  /**
+   * Secret admin/private pack redemption (only grants private exclusive packs on exact hidden code).
+   */
+  public redeemSecretPackCode(rawCode: string): string | null {
+    const code = rawCode.trim().toUpperCase();
+    const secretMap: Record<string, string> = {
+      'ECHO-YINQI-2026': 'yinqi_exclusive_1',
+      'ECHO-AILING-UR': 'ailing_exclusive_1',
+      'ECHO-TANG-FEIHU': 'tangfeihu_exclusive_1',
+    };
+    const packId = secretMap[code];
+    if (!packId) return null;
+    this.addPack(packId, 1);
+    this.save();
+    return packId;
   }
 
   public claimGiftCard(card: CardRecord): 'ok' | 'limit' | 'duplicate' {

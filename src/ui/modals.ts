@@ -361,7 +361,20 @@ export function openGiftsModal(lang: Lang, onCardClaimed: (card: CardRecord) => 
     };
 
     el.querySelector('#claimGiftBtn')?.addEventListener('click', () => {
-      const card = decodeCodeToCard(input.value.trim());
+      const raw = input.value.trim();
+      const secretPackId = store.redeemSecretPackCode(raw);
+      if (secretPackId) {
+        const pdef = PACK_BY_ID[secretPackId];
+        sound.playChest();
+        feedback.className = 'gift-feedback ok';
+        feedback.textContent =
+          lang === 'zh'
+            ? `专属包「${pdef?.name.zh || secretPackId}」已发放至我的卡包！`
+            : `Exclusive pack "${pdef?.name.en || secretPackId}" added to My Packs!`;
+        input.value = '';
+        return;
+      }
+      const card = decodeCodeToCard(raw);
       tryClaimCard(card);
     });
 
