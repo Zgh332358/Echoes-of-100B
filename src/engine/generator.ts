@@ -10,7 +10,14 @@ import {
 import { ERA_BY_ID, ERAS, pickPolityForYear, REGION_BY_ID, REGIONS } from '../data/demography';
 import { generatePersonName } from '../data/names';
 import { JOBS, LEGENDS, TALENT_BY_ID, TALENTS, WISHES } from '../data/content';
-import { AiLegendDef, ALL_AI_PEOPLE, CHINA_AI_PEOPLE, UNRANKED_SPECIAL_PEOPLE, US_AI_PEOPLE } from '../data/aiPeople';
+import {
+  ACADEMIC_AI_PEOPLE,
+  AiLegendDef,
+  ALL_AI_PEOPLE,
+  CHINA_AI_PEOPLE,
+  UNRANKED_SPECIAL_PEOPLE,
+  US_AI_PEOPLE,
+} from '../data/aiPeople';
 import { PACK_BY_ID } from '../data/packs';
 import { PackDef } from '../types';
 import { hashString32, PRNG, randomSeed32 } from './prng';
@@ -504,31 +511,40 @@ export function openPackCards(
       }
     }
 
-    // Legacy standalone AI pack (retired from Market/Chest; still works if already in inventory)
+    // Dedicated AI Practitioners / AI Academic Pack (100% real-human database, strictly unowned first)
     if (pack.aiPool) {
       const fullPool =
         pack.aiPool === 'cn'
           ? CHINA_AI_PEOPLE
           : pack.aiPool === 'us'
             ? US_AI_PEOPLE
-            : ALL_AI_PEOPLE;
+            : pack.aiPool === 'academic'
+              ? ACADEMIC_AI_PEOPLE
+              : pack.aiPool === 'cn_academic'
+                ? ACADEMIC_AI_PEOPLE.filter((p) => p.aiCountry === 'cn')
+                : ALL_AI_PEOPLE;
 
       const unownedPool = fullPool.filter((p) => !ownedLegendIds.has(p.id));
       const pool = unownedPool.length ? unownedPool : fullPool;
 
+      const isAcademicOnly = pack.aiPool === 'academic' || pack.aiPool === 'cn_academic';
       const isGuarantee = i === pack.count - 1;
       const roll = masterRng.next();
-      const targetRarity: Rarity = isGuarantee
-        ? roll < 0.22
+      const targetRarity: Rarity = isAcademicOnly
+        ? roll < (isGuarantee ? 0.35 : 0.22)
           ? 'UR'
-          : roll < 0.62
-            ? 'SSR'
-            : 'SR'
-        : roll < 0.1
-          ? 'UR'
-          : roll < 0.38
-            ? 'SSR'
-            : 'SR';
+          : 'SSR'
+        : isGuarantee
+          ? roll < 0.22
+            ? 'UR'
+            : roll < 0.62
+              ? 'SSR'
+              : 'SR'
+          : roll < 0.12
+            ? 'UR'
+            : roll < 0.44
+              ? 'SSR'
+              : 'SR';
 
       const tierPool = pool.filter((p) => p.rarity === targetRarity);
       const picked = masterRng.pick(tierPool.length ? tierPool : pool);

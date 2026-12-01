@@ -161,7 +161,7 @@ export interface PackDef {
   statBias?: StatKey;
   legendsOnly?: boolean;
   legendContinent?: 'asia' | 'europe' | 'americas' | 'africa';
-  aiPool?: 'cn' | 'us' | 'both';
+  aiPool?: 'cn' | 'us' | 'both' | 'academic' | 'cn_academic';
   guaranteedLegendId?: string;
   exclusivePrivate?: boolean;
   specialPrompt?: 'namesake' | 'past_life';

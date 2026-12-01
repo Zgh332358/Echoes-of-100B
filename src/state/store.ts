@@ -1,5 +1,11 @@
 import { CardRecord, Lang, SaveState } from '../types';
-import { CHEST_REWARD_POOL, MARKET_SHELF_POOL, PACK_BY_ID } from '../data/packs';
+import {
+  AI_PACK_IDS,
+  AI_RICH_100B_PACK_IDS,
+  CHEST_REWARD_POOL,
+  MARKET_SHELF_POOL,
+  PACK_BY_ID,
+} from '../data/packs';
 import { TROPHIES } from '../data/trophies';
 import { DrawDedupeContext, openPackCards, RARITY_EXP, rarityIndex } from '../engine/generator';
 import { PRNG, randomSeed32 } from '../engine/prng';
@@ -23,7 +29,7 @@ export function getEarnedCustomForges(level: number): number {
 /** Progressive EXP curve calibrated via 400-session real-store simulation to deliver a crisp ~3-minute (180s) core session */
 export function getExpForLevel(level: number): number {
   if (level <= 1) return 8;
-  return Math.min(140, 14 + (level - 1) * 18);
+  return Math.min(160, 16 + (level - 1) * 24);
 }
 
 export interface TrophyNotification {
@@ -39,19 +45,35 @@ function todayStr(): string {
 
 function rollShelf(): { packId: string; claimed: boolean }[] {
   const rng = new PRNG(randomSeed32());
-  const pool = [...MARKET_SHELF_POOL];
   const picked: string[] = [];
-  while (picked.length < MARKET_SHELF_SIZE && pool.length > 0) {
-    const idx = rng.int(0, pool.length - 1);
-    picked.push(pool.splice(idx, 1)[0]);
+
+  // Slot 1: Guaranteed Dedicated AI Pack (China AI / US AI / AI Research / China AI Research / Global AI)
+  picked.push(rng.pick(AI_PACK_IDS));
+
+  // Slot 2: Guaranteed AI-Rich 100B Pack (Modern / China / Americas / Genius / Gold / Legends)
+  const richPool = AI_RICH_100B_PACK_IDS.filter((id) => !picked.includes(id));
+  if (richPool.length) picked.push(rng.pick(richPool));
+
+  // Slot 3: Remaining full market pool (world history + AI + special)
+  const restPool = MARKET_SHELF_POOL.filter((id) => !picked.includes(id));
+  while (picked.length < MARKET_SHELF_SIZE && restPool.length > 0) {
+    const idx = rng.int(0, restPool.length - 1);
+    picked.push(restPool.splice(idx, 1)[0]);
   }
+
+  // Shuffle order so placement feels organic
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = rng.int(0, i);
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+
   return picked.map((packId) => ({ packId, claimed: false }));
 }
 
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 9,
+    version: 10,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
@@ -159,6 +181,15 @@ class GameStore {
             merged.level < 5 && merged.market.milestoneLevel === 10
               ? 5
               : merged.market.milestoneLevel,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
+      }
+      // Migration v9 -> v10: refresh Market shelf immediately to showcase the expanded AI Pack lineup
+      if ((parsed.version || 1) < 10) {
+        merged.version = 10;
+        merged.market = {
+          ...merged.market,
           shelf: rollShelf(),
           shelfResetTime: Date.now() + SHELF_RESET_MS,
         };
