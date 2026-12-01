@@ -16,7 +16,7 @@ import {
   renderShareCardPng,
 } from '../engine/shareCode';
 import { drawPackCanvas } from '../engine/packArt';
-import { EXP_PER_LEVEL, MAX_DAILY_GIFTS, store } from '../state/store';
+import { getExpForLevel, MAX_DAILY_GIFTS, store } from '../state/store';
 import { sound } from '../engine/sound';
 import { escapeHtml } from './cardView';
 
@@ -158,7 +158,7 @@ export function openInteractiveChestModal(lang: Lang) {
     const renderClosedStage = () => {
       const pending = store.state.pendingChests;
       if (pending <= 0) {
-        const need = Math.max(1, EXP_PER_LEVEL - store.state.exp);
+        const need = Math.max(1, getExpForLevel(store.state.level) - store.state.exp);
         el.innerHTML = `
           <div class="chest-stage-box is-empty">
             <div class="chest-visual">🎁</div>

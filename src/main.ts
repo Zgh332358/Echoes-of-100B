@@ -7,7 +7,7 @@ import { formatNo, RARITIES, rarityIndex } from './engine/generator';
 import { drawPackCanvas } from './engine/packArt';
 import { drawPixelScene } from './engine/pixelArt';
 import { sound } from './engine/sound';
-import { EXP_PER_LEVEL, store } from './state/store';
+import { getExpForLevel, MARKET_BASIC_QTY, store } from './state/store';
 import { buildFullCardElement, escapeHtml } from './ui/cardView';
 import { playRarityCinematic } from './ui/rarityCinematic';
 import { buildTenPullStage } from './ui/tenPullView';
@@ -164,9 +164,11 @@ class App {
     // Top Header (z-index ensures Chest button is ALWAYS clickable)
     const header = document.createElement('header');
     header.className = 'app-header';
-    const segs = Array.from({ length: EXP_PER_LEVEL }, (_, i) => {
-      const filled = i < s.exp;
-      const pulse = expIncreased && i === s.exp - 1 ? 'pulse' : '';
+    const needExp = getExpForLevel(s.level);
+    const filledSegs = Math.min(10, Math.round((s.exp / Math.max(1, needExp)) * 10));
+    const segs = Array.from({ length: 10 }, (_, i) => {
+      const filled = i < filledSegs;
+      const pulse = expIncreased && i === filledSegs - 1 ? 'pulse' : '';
       return `<span class="exp-seg ${filled ? 'filled' : ''} ${pulse}"></span>`;
     }).join('');
 
@@ -187,8 +189,8 @@ class App {
           <strong>${dict.level} ${s.level}</strong>
           <span class="info-ico">i</span>
         </button>
-        <div class="exp-bar" title="EXP ${s.exp}/${EXP_PER_LEVEL}">${segs}</div>
-        <span class="exp-num">${s.exp}/${EXP_PER_LEVEL}</span>
+        <div class="exp-bar" title="EXP ${s.exp}/${needExp}">${segs}</div>
+        <span class="exp-num">${s.exp}/${needExp}</span>
       </div>
     `;
 
@@ -1178,7 +1180,7 @@ class App {
     const basicInfo = document.createElement('div');
     basicInfo.className = 'banner-info';
     basicInfo.innerHTML = `
-      <h3>${PACK_BY_ID.basic_1.name[lang]} <span class="qty-inline">×5</span></h3>
+      <h3>${PACK_BY_ID.basic_1.name[lang]} <span class="qty-inline">×${MARKET_BASIC_QTY}</span></h3>
       <p class="clock-line" id="basicClock">${basicReady ? dict.freeClaim : `${dict.resetIn} ${formatCountdown(s.market.basicCooldownEnd - now)}`}</p>
       <button type="button" class="banner-btn dark ${basicReady ? 'ready' : ''}" id="basicClaimBtn" ${basicReady ? '' : 'disabled'}>
         ${basicReady ? dict.claim : dict.claimed}

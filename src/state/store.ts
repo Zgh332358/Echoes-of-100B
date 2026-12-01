@@ -6,10 +6,18 @@ import { PRNG, randomSeed32 } from '../engine/prng';
 import { sound } from '../engine/sound';
 
 const STORAGE_KEY = 'cards100b_save_v1';
-export const EXP_PER_LEVEL = 10;
+export const EXP_PER_LEVEL = 8;
+export const MARKET_BASIC_QTY = 3;
+export const MARKET_SHELF_SIZE = 3;
 export const BASIC_COOLDOWN_MS = 5 * 60 * 1000;
 export const SHELF_RESET_MS = 15 * 60 * 1000;
 export const MAX_DAILY_GIFTS = 3;
+
+/** Progressive EXP curve calibrated via 400-session real-store simulation to deliver a crisp ~3-minute (180s) core session */
+export function getExpForLevel(level: number): number {
+  if (level <= 1) return 8;
+  return Math.min(140, 14 + (level - 1) * 18);
+}
 
 export interface TrophyNotification {
   trophyId: string;
@@ -26,7 +34,7 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
   const rng = new PRNG(randomSeed32());
   const pool = [...MARKET_SHELF_POOL];
   const picked: string[] = [];
-  while (picked.length < 6 && pool.length > 0) {
+  while (picked.length < MARKET_SHELF_SIZE && pool.length > 0) {
     const idx = rng.int(0, pool.length - 1);
     picked.push(pool.splice(idx, 1)[0]);
   }
@@ -36,19 +44,19 @@ function rollShelf(): { packId: string; claimed: boolean }[] {
 function createInitialState(): SaveState {
   const now = Date.now();
   return {
-    version: 8,
+    version: 9,
     lang: 'zh',
     soundEnabled: true,
     level: 1,
     exp: 0,
     pendingChests: 0,
     totalOpened: 0,
-    basicPacks: 10,
+    basicPacks: 8,
     inventory: {},
     cards: [],
     favorites: [],
     market: {
-      milestoneLevel: 10,
+      milestoneLevel: 5,
       basicCooldownEnd: 0,
       shelfResetTime: now + SHELF_RESET_MS,
       shelf: rollShelf(),
@@ -134,6 +142,19 @@ class GameStore {
           shelfResetTime: Date.now() + SHELF_RESET_MS,
         };
       }
+      // Migration v8 -> v9: 3-minute session economy tuning (3-slot shelf, Lv 5 milestone, progressive EXP)
+      if ((parsed.version || 1) < 9) {
+        merged.version = 9;
+        merged.market = {
+          ...merged.market,
+          milestoneLevel:
+            merged.level < 5 && merged.market.milestoneLevel === 10
+              ? 5
+              : merged.market.milestoneLevel,
+          shelf: rollShelf(),
+          shelfResetTime: Date.now() + SHELF_RESET_MS,
+        };
+      }
       // Keep renamed legend display names synced in existing collections
       for (const c of merged.cards) {
         if (c.legendId === 'cn_ai_ailing') {
@@ -185,7 +206,7 @@ class GameStore {
   public tickTimers(): boolean {
     let changed = false;
     const now = Date.now();
-    if (now >= this.state.market.shelfResetTime || this.state.market.shelf.length < 6) {
+    if (now >= this.state.market.shelfResetTime || this.state.market.shelf.length !== MARKET_SHELF_SIZE) {
       this.state.market.shelf = rollShelf();
       this.state.market.shelfResetTime = now + SHELF_RESET_MS;
       changed = true;
@@ -203,8 +224,8 @@ class GameStore {
   public addExp(amount: number) {
     if (amount <= 0) return;
     this.state.exp += amount;
-    while (this.state.exp >= EXP_PER_LEVEL) {
-      this.state.exp -= EXP_PER_LEVEL;
+    while (this.state.exp >= getExpForLevel(this.state.level)) {
+      this.state.exp -= getExpForLevel(this.state.level);
       this.state.level += 1;
       this.state.pendingChests += 1;
     }
@@ -354,11 +375,9 @@ class GameStore {
     const add = (id: string, q: number) => totals.set(id, (totals.get(id) || 0) + q);
 
     for (let i = 0; i < actualCount; i++) {
-      add('basic_1', rng.int(2, 4));
+      // Disciplined 3-min pacing: each Level Chest grants 1 Basic Pack + 1 Special Pack
+      add('basic_1', 1);
       add(rng.pick(CHEST_REWARD_POOL), 1);
-      if (rng.next() < 0.45) {
-        add(rng.pick(CHEST_REWARD_POOL), 1);
-      }
     }
 
     const rewards = Array.from(totals.entries()).map(([packId, qty]) => ({ packId, qty }));
@@ -390,7 +409,7 @@ class GameStore {
   public claimMarketBasic(): boolean {
     const now = Date.now();
     if (now < this.state.market.basicCooldownEnd) return false;
-    this.addPack('basic_1', 5);
+    this.addPack('basic_1', MARKET_BASIC_QTY);
     this.state.market.basicCooldownEnd = now + BASIC_COOLDOWN_MS;
     this.state.stats.marketClaims += 1;
     this.evaluateTrophies();

@@ -429,31 +429,27 @@ export const PACK_BY_ID: Record<string, PackDef> = Object.fromEntries(
 );
 
 export const MARKET_SHELF_POOL = PACKS.filter(
-  (p) => p.id !== 'basic_1' && !p.exclusivePrivate,
+  (p) => p.id !== 'basic_1' && p.id !== 'mega_rare_10' && !p.exclusivePrivate,
 ).map((p) => p.id);
 
 export const CHEST_REWARD_POOL = [
+  'super_rare_1',
+  'super_rare_1',
+  'gold_1',
+  'legends_1',
+  'asia_legends_1',
+  'euro_legends_1',
+  'genius_5',
+  'lucky_5',
   'china_5',
   'americas_5',
   'modern_3',
-  'japan_5',
+  'modern_3',
   'japan_5',
   'italy_3',
   'greece_3',
   'egypt_3',
   'france_3',
-  'india_5',
-  'vietnam_5',
-  'ethiopia_5',
   'prehistoric_3',
   'medieval_3',
-  'super_rare_1',
-  'genius_5',
-  'lucky_5',
-  'rare_indonesia_3',
-  'legends_1',
-  'namesake_1',
-  'past_life_1',
-  'mega_rare_10',
-  'gold_1',
 ];

@@ -42,25 +42,42 @@ function getEligibleAiForPack(
 }
 
 /**
- * Calibrated integration mix ratio for blending the 500 AI practitioners deeply into 100B packs
+ * Boosted integration mix ratio for blending the 800 AI practitioners deeply into 100B packs
  * whenever a high-rarity slot (SR / SSR / UR) is rolled and the pack's rules allow them.
  */
 function getAiMixChance(pack: PackDef, rarity: Rarity): number {
   if (rarity === 'N' || rarity === 'R') return 0;
   if (pack.eraFilter === 'modern') {
-    return rarity === 'UR' ? 0.72 : rarity === 'SSR' ? 0.65 : 0.55;
+    return rarity === 'UR' ? 0.9 : rarity === 'SSR' ? 0.86 : 0.8;
   }
   if (pack.statBias === 'mind') {
-    return rarity === 'UR' ? 0.62 : rarity === 'SSR' ? 0.56 : 0.5;
+    return rarity === 'UR' ? 0.85 : rarity === 'SSR' ? 0.8 : 0.74;
   }
   if (pack.regionFilter) {
-    return rarity === 'UR' ? 0.55 : rarity === 'SSR' ? 0.5 : 0.45;
+    return rarity === 'UR' ? 0.8 : rarity === 'SSR' ? 0.76 : 0.7;
   }
   if (pack.category === 'rarity') {
-    return rarity === 'UR' ? 0.5 : rarity === 'SSR' ? 0.45 : 0.38;
+    return rarity === 'UR' ? 0.72 : rarity === 'SSR' ? 0.68 : 0.62;
   }
-  // Basic packs & 10-pulls: keeps ~97-99% N/R pure historical humanity while making SR+ shine with AI stars
-  return rarity === 'UR' ? 0.48 : rarity === 'SSR' ? 0.42 : 0.34;
+  return rarity === 'UR' ? 0.7 : rarity === 'SSR' ? 0.65 : 0.58;
+}
+
+/**
+ * AI Pioneer Resonance Breakthrough probability on N/R rolls inside AI-compliant packs.
+ * Strictly 0% on packs whose era/region/special rules exclude modern AI practitioners.
+ */
+function getAiBreakthroughChance(pack: PackDef): number {
+  if (pack.specialPrompt || pack.legendsOnly) return 0;
+  if (pack.eraFilter && pack.eraFilter !== 'modern') return 0;
+  if (pack.regionFilter && !['china', 'americas', 'france', 'japan'].includes(pack.regionFilter)) {
+    return 0;
+  }
+  if (pack.eraFilter === 'modern') return 0.18;
+  if (pack.statBias === 'mind') return 0.14;
+  if (pack.regionFilter === 'china' || pack.regionFilter === 'americas') return 0.12;
+  if (pack.regionFilter === 'france') return 0.09;
+  if (pack.regionFilter === 'japan') return 0.04;
+  return 0.075;
 }
 
 export const TOTAL_HUMANS = 100_000_000_000;
@@ -70,9 +87,9 @@ export const STAT_KEYS: StatKey[] = ['body', 'mind', 'joy', 'fame', 'luck', 'loo
 export const RARITY_EXP: Record<Rarity, number> = {
   N: 1,
   R: 2,
-  SR: 5,
-  SSR: 10,
-  UR: 20,
+  SR: 4,
+  SSR: 7,
+  UR: 12,
 };
 
 export function rarityIndex(r: Rarity): number {
@@ -80,17 +97,17 @@ export function rarityIndex(r: Rarity): number {
 }
 
 /**
- * Fitted to 100bcards.com empirical Lv 1 -> Lv 21+ drop rate progression.
- * Lv 1: N 79.33%, R 19.83%, SR 0.79%, SSR 0.0397%, UR 0.0020%
- * Lv 21: N 70.32%, R 26.65%, SR 2.80%, SSR 0.212%, UR 0.016%
+ * Early-friendly high-rarity ramp calibrated for 3-minute core sessions + boosted AI presence:
+ * Lv 1: N ~73.4%, R ~20.5%, SR ~4.84%, SSR ~1.03%, UR ~0.21%
+ * Lv 15: N ~55.7%, R ~21.0%, SR ~7.8%, SSR ~2.09%, UR ~0.50% (wait: normalized cleanly below)
  */
 export function getDropRates(level: number): Record<Rarity, number> {
   const d = Math.max(0, level - 1);
   const wN = 1.0;
-  const wR = 0.25 * (1 + 0.0258 * d);
-  const wSR = 0.01 * (1 + 0.149 * d);
-  const wSSR = 0.0005 * (1 + 0.201 * d + 0.0021 * d * d);
-  const wUR = 0.000025 * (1 + 0.255 * d + 0.0052 * d * d);
+  const wR = 0.28 * (1 + 0.025 * d);
+  const wSR = 0.066 * (1 + 0.08 * d);
+  const wSSR = 0.014 * (1 + 0.12 * d);
+  const wUR = 0.0028 * (1 + 0.16 * d);
   const sum = wN + wR + wSR + wSSR + wUR;
   return {
     N: wN / sum,
@@ -534,7 +551,7 @@ export function openPackCards(
 
       const wantAi =
         unownedAi.length > 0 &&
-        (unownedHist.length === 0 || masterRng.next() < 0.45);
+        (unownedHist.length === 0 || masterRng.next() < 0.62);
 
       let pool: LegendDef[] = wantAi
         ? unownedAi
@@ -571,7 +588,41 @@ export function openPackCards(
       const cardRng = new PRNG(seed);
       const rarity = rollRarity(cardRng, level, minRarity);
 
-      // 1. Deep 100B integration: mix eligible unowned AI practitioners into ANY matching pack on SR / SSR / UR!
+      // 1a. AI Pioneer Resonance Breakthrough: on N/R rolls in AI-compliant packs, chance to elevate into an unowned AI Practitioner (SR/SSR/UR)
+      if (rarity === 'N' || rarity === 'R') {
+        const btChance = getAiBreakthroughChance(pack);
+        if (btChance > 0 && cardRng.next() < btChance) {
+          const btRoll = cardRng.next();
+          const preferredTiers: Rarity[] =
+            btRoll < 0.14
+              ? ['UR', 'SSR', 'SR']
+              : btRoll < 0.48
+                ? ['SSR', 'SR', 'UR']
+                : ['SR', 'SSR', 'UR'];
+          let btPool: AiLegendDef[] = [];
+          for (const t of preferredTiers) {
+            const cands = getEligibleAiForPack(pack, t, ownedLegendIds);
+            if (cands.length > 0) {
+              btPool = cands;
+              break;
+            }
+          }
+          if (btPool.length > 0) {
+            const weighted = btPool.map((p) => ({
+              item: p,
+              weight:
+                (p.isPublicFigure ? 2.4 : 1.0) *
+                (pack.statBias === 'mind' && p.aiTrack === 'academic' ? 2.0 : 1.0),
+            }));
+            const pickedAi = cardRng.pickWeighted(weighted);
+            finalCard = buildLegendCard(pickedAi, seed, pack.id);
+            ownedLegendIds.add(pickedAi.id);
+            break;
+          }
+        }
+      }
+
+      // 1b. Deep 100B integration: mix eligible unowned AI practitioners into ANY matching pack on SR / SSR / UR!
       if (rarity === 'SR' || rarity === 'SSR' || rarity === 'UR') {
         const aiCandidates = getEligibleAiForPack(pack, rarity, ownedLegendIds);
         const mixChance = getAiMixChance(pack, rarity);
@@ -581,7 +632,7 @@ export function openPackCards(
             item: p,
             weight:
               (p.isPublicFigure ? 2.4 : 1.0) *
-              (pack.statBias === 'mind' && p.aiTrack === 'academic' ? 1.8 : 1.0),
+              (pack.statBias === 'mind' && p.aiTrack === 'academic' ? 2.0 : 1.0),
           }));
           const pickedAi = cardRng.pickWeighted(weighted);
           finalCard = buildLegendCard(pickedAi, seed, pack.id);

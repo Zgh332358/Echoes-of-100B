@@ -5,7 +5,7 @@ function countStatRPlus(cards: { stats: Record<StatKey, number> }[], key: StatKe
   return cards.filter((c) => c.stats[key] > 100).length;
 }
 
-export const TROPHIES: TrophyDef[] = [
+export const RAW_TROPHIES: TrophyDef[] = [
   {
     id: 'collector',
     name: { zh: '收藏家', en: 'Collector' },
@@ -334,5 +334,11 @@ export const TROPHIES: TrophyDef[] = [
     getValue: (s) => s.stats.giftsClaimed,
   },
 ];
+
+/** Balanced trophy EXP rewards (~45%, min 1) so achievements feel rewarding without triggering infinite chest loops */
+export const TROPHIES: TrophyDef[] = RAW_TROPHIES.map((t) => ({
+  ...t,
+  expRewards: t.expRewards.map((r) => Math.max(1, Math.round(r * 0.45))),
+}));
 
 export const TOTAL_TROPHY_PIPS = TROPHIES.reduce((acc, t) => acc + t.tiers.length, 0);
